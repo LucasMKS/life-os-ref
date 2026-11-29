@@ -44,16 +44,7 @@ const attachAuthInterceptor = (apiInstance: any) => {
   apiInstance.interceptors.response.use(
     (res: any) => res,
     (error: any) => {
-      if (error.response?.status === 401 || error.response?.status === 403) {
-        cookieUtils.clearAll();
-        toast.error("Sessão expirada", { description: "Faça login novamente" });
-        if (
-          typeof window !== "undefined" &&
-          !window.location.pathname.includes("/login")
-        ) {
-          window.location.href = "/login";
-        }
-      }
+      // Não derruba a sessão do LifeOS por falhas de autenticação/CORS na API externa do LMS Filmes
       return Promise.reject(error);
     },
   );

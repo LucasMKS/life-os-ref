@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { EmptyState, FilterPill, SurfacePanel } from "@/components/ui/page-shell";
 import { MediaPoster, buildLmsMediaUrl } from "@/components/media/media-poster";
+import { SerieRatingModal } from "@/components/media/serie-rating-modal";
 import { radarApi } from "@/lib/api";
 import { useAuthStore } from "@/lib/authStore";
 import { SerieWatchStatusDTO } from "@/lib/types";
@@ -32,6 +33,10 @@ export function EpisodeWatchlist() {
   const [expandedShowId, setExpandedShowId] = useState<string | null>(null);
   const [expandDirection, setExpandDirection] = useState<"up" | "down">("down");
   const [searchQuery, setSearchQuery] = useState("");
+  const [ratingModalTarget, setRatingModalTarget] = useState<{
+    show: SerieWatchStatusDTO;
+    context: string;
+  } | null>(null);
 
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -76,6 +81,72 @@ export function EpisodeWatchlist() {
     setExpandedShowId((prev) => (prev === tmdbId ? null : tmdbId));
   };
 
+  const checkAndPromptCompletionRating = (
+    previousShows: SerieWatchStatusDTO[] | undefined,
+    serieId: string,
+    seasonNumber: number,
+    episodeNumber: number,
+    isUpTo: boolean,
+  ) => {
+    const prevShow = previousShows?.find((s) => s.tmdbId === serieId);
+    if (!prevShow || !Array.isArray(prevShow.episodes) || prevShow.episodes.length === 0) {
+      return;
+    }
+
+    const updatedEpisodes = prevShow.episodes.map((ep) => {
+      const newlyWatched = isUpTo
+        ? ep.seasonNumber < seasonNumber ||
+          (ep.seasonNumber === seasonNumber && ep.episodeNumber <= episodeNumber)
+        : ep.seasonNumber === seasonNumber && ep.episodeNumber === episodeNumber;
+      return newlyWatched ? { ...ep, watched: true } : ep;
+    });
+
+    const prevUnwatched = prevShow.episodes.filter((ep) => !ep.watched).length;
+    const newUnwatched = updatedEpisodes.filter((ep) => !ep.watched).length;
+
+    // 1. Concluiu todos os episódios disponíveis da série
+    if (prevUnwatched > 0 && newUnwatched === 0) {
+      const label = prevShow.rating
+        ? `Você concluiu ${prevShow.title}! Quer atualizar sua nota (${prevShow.rating.toFixed(1)})?`
+        : `Você concluiu ${prevShow.title}! Deseja dar uma nota?`;
+      toast.success(label, {
+        duration: 8000,
+        action: {
+          label: prevShow.rating ? "Atualizar nota" : "Avaliar Série",
+          onClick: () =>
+            setRatingModalTarget({
+              show: prevShow,
+              context: "Série concluída!",
+            }),
+        },
+      });
+      return;
+    }
+
+    // 2. Concluiu uma temporada inteira (mas ainda há outras temporadas pendentes)
+    const prevSeasonEps = prevShow.episodes.filter((ep) => ep.seasonNumber === seasonNumber);
+    const updatedSeasonEps = updatedEpisodes.filter((ep) => ep.seasonNumber === seasonNumber);
+    const prevSeasonUnwatched = prevSeasonEps.filter((ep) => !ep.watched).length;
+    const newSeasonUnwatched = updatedSeasonEps.filter((ep) => !ep.watched).length;
+
+    if (prevSeasonEps.length > 0 && prevSeasonUnwatched > 0 && newSeasonUnwatched === 0) {
+      toast.success(
+        `Temporada ${seasonNumber} de ${prevShow.title} concluída! Quer avaliar a série?`,
+        {
+          duration: 8000,
+          action: {
+            label: prevShow.rating ? "Atualizar nota" : "Avaliar",
+            onClick: () =>
+              setRatingModalTarget({
+                show: prevShow,
+                context: `Temporada ${seasonNumber} concluída!`,
+              }),
+          },
+        },
+      );
+    }
+  };
+
   const watchMutation = useMutation({
     mutationFn: ({
       serieId,
@@ -113,11 +184,18 @@ export function EpisodeWatchlist() {
       }
       toast.error("Erro ao marcar episódio como assistido.");
     },
-    onSuccess: (_, variables) => {
+    onSuccess: (_, variables, context) => {
       toast.success(
         `S${String(variables.seasonNumber).padStart(2, "0")}-E${String(
           variables.episodeNumber,
         ).padStart(2, "0")} marcado como assistido!`,
+      );
+      checkAndPromptCompletionRating(
+        context?.previousShows,
+        variables.serieId,
+        variables.seasonNumber,
+        variables.episodeNumber,
+        false,
       );
     },
     onSettled: () => {
@@ -214,12 +292,19 @@ export function EpisodeWatchlist() {
       }
       toast.error("Erro ao marcar episódios.");
     },
-    onSuccess: (_, variables) => {
+    onSuccess: (_, variables, context) => {
       toast.success(
         `Todos os episódios até S${String(variables.seasonNumber).padStart(
           2,
           "0",
         )}-E${String(variables.episodeNumber).padStart(2, "0")} marcados como assistidos!`,
+      );
+      checkAndPromptCompletionRating(
+        context?.previousShows,
+        variables.serieId,
+        variables.seasonNumber,
+        variables.episodeNumber,
+        true,
       );
     },
     onSettled: () => {
@@ -1085,6 +1170,24 @@ export function EpisodeWatchlist() {
             );
           })}
         </div>
+      )}
+
+      {ratingModalTarget && (
+        <SerieRatingModal
+          isOpen={!!ratingModalTarget}
+          onClose={() => setRatingModalTarget(null)}
+          serieId={ratingModalTarget.show.tmdbId}
+          title={ratingModalTarget.show.title}
+          posterUrl={ratingModalTarget.show.posterUrl}
+          genres={ratingModalTarget.show.genres}
+          initialRating={ratingModalTarget.show.rating ?? 0}
+          initialRewatchCount={ratingModalTarget.show.rewatchCount ?? 0}
+          completionContext={ratingModalTarget.context}
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ["media-episodes-to-watch"] });
+            queryClient.invalidateQueries({ queryKey: ["media-upcoming-radar"] });
+          }}
+        />
       )}
     </SurfacePanel>
   );

@@ -10,71 +10,22 @@ import {
   buildTmdbImageUrl,
 } from "@/components/media/media-poster";
 import { sanitizeUrl } from "@/lib/security";
-import {
-  moviesApi,
-  seriesApi,
-  watchlistMoviesApi,
-  watchlistSeriesApi,
-} from "@/lib/media-api";
-import { TmdbMovie, TmdbSerie } from "@/lib/types";
+import { radarApi } from "@/lib/api";
 
-type PreviewItem =
-  | { kind: "movie"; data: TmdbMovie; addedAt: string }
-  | { kind: "serie"; data: TmdbSerie; addedAt: string };
+interface RecentWatchlistItem {
+  id: string;
+  mediaType: "MOVIE" | "SERIES";
+  title: string;
+  posterPath: string | null;
+  addedAt: string;
+}
 
 export function RecentWatchlistPreview() {
   const safeLmsUrl = sanitizeUrl(LMS_BASE_URL);
 
-  const { data: recent = [], isLoading } = useQuery<PreviewItem[]>({
+  const { data: recent = [], isLoading } = useQuery<RecentWatchlistItem[]>({
     queryKey: ["media-recent-watchlist-preview"],
-    queryFn: async () => {
-      const [movies, series] = await Promise.all([
-        watchlistMoviesApi.getWatchlistMovies().catch(() => []),
-        watchlistSeriesApi.getWatchlistSeries().catch(() => []),
-      ]);
-
-      const latestMovies = [...(Array.isArray(movies) ? movies : [])]
-        .sort((a, b) => (b.addedAt ?? "").localeCompare(a.addedAt ?? ""))
-        .slice(0, 2);
-
-      const latestSeries = [...(Array.isArray(series) ? series : [])]
-        .sort((a, b) => (b.addedAt ?? "").localeCompare(a.addedAt ?? ""))
-        .slice(0, 2);
-
-      const hydratedMovies = await Promise.all(
-        latestMovies.map(async (m) => {
-          try {
-            const data = await moviesApi.getMovieDetails(m.movieId);
-            return {
-              kind: "movie" as const,
-              data,
-              addedAt: m.addedAt,
-            };
-          } catch {
-            return null;
-          }
-        }),
-      );
-
-      const hydratedSeries = await Promise.all(
-        latestSeries.map(async (s) => {
-          try {
-            const data = await seriesApi.getSerieDetails(s.serieId);
-            return {
-              kind: "serie" as const,
-              data,
-              addedAt: s.addedAt,
-            };
-          } catch {
-            return null;
-          }
-        }),
-      );
-
-      return [...hydratedMovies, ...hydratedSeries].filter(
-        (x): x is PreviewItem => x != null && x.data != null,
-      );
-    },
+    queryFn: radarApi.getRecentWatchlist,
     staleTime: 1000 * 60 * 5,
   });
 
@@ -115,52 +66,46 @@ export function RecentWatchlistPreview() {
       ) : (
         <div className="grid grid-cols-2 gap-3">
           {recent.map((item) => {
-            const id = item.data.id;
-            const title =
-              item.kind === "movie"
-                ? (item.data as TmdbMovie).title || "Sem título"
-                : (item.data as TmdbSerie).name || "Sem título";
-            const url = buildLmsMediaUrl(
-              item.kind === "movie" ? "MOVIE" : "SERIES",
-              id,
-            );
-            const poster = buildTmdbImageUrl(item.data.poster_path, "w500");
+            const posterUrl = buildTmdbImageUrl(item.posterPath, "w500");
+            const linkUrl = buildLmsMediaUrl(item.mediaType, item.id);
 
-            if (!url) return null;
-
-            return (
-              <a
-                key={`${item.kind}-${id}`}
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group relative aspect-[2/3] bg-[#161619] rounded-xl border border-white/[0.06] hover:border-white/[0.14] overflow-hidden transition-colors"
-              >
+            const cardContent = (
+              <div className="group relative aspect-[2/3] rounded-xl overflow-hidden bg-[#111113] border border-white/[0.06] hover:border-white/[0.18] transition-all">
                 <MediaPoster
-                  src={poster}
-                  alt={title}
-                  type={item.kind === "movie" ? "MOVIE" : "SERIES"}
-                  className="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition-opacity"
+                  src={posterUrl}
+                  alt={item.title}
+                  type={item.mediaType}
+                  iconClassName="w-6 h-6 text-zinc-700"
                 />
-
-                <div className="absolute top-2 left-2">
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-2.5 pt-8">
                   <span
-                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-semibold uppercase tracking-wider border ${
-                      item.kind === "movie"
-                        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/25"
-                        : "bg-sky-500/15 text-sky-300 border-sky-500/25"
+                    className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider mb-1 ${
+                      item.mediaType === "MOVIE"
+                        ? "bg-sky-500/20 text-sky-300 border border-sky-500/30"
+                        : "bg-purple-500/20 text-purple-300 border border-purple-500/30"
                     }`}
                   >
-                    {item.kind === "movie" ? "Filme" : "Série"}
+                    {item.mediaType === "MOVIE" ? "Filme" : "Série"}
                   </span>
+                  <p className="text-xs font-semibold text-white line-clamp-2 leading-tight group-hover:text-zinc-200 transition-colors">
+                    {item.title}
+                  </p>
                 </div>
+              </div>
+            );
 
-                <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-[#09090b] via-[#09090b]/60 to-transparent">
-                  <h3 className="text-xs font-semibold text-white line-clamp-2 leading-tight">
-                    {title}
-                  </h3>
-                </div>
+            return linkUrl ? (
+              <a
+                key={`${item.mediaType}-${item.id}`}
+                href={linkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block"
+              >
+                {cardContent}
               </a>
+            ) : (
+              <div key={`${item.mediaType}-${item.id}`}>{cardContent}</div>
             );
           })}
         </div>

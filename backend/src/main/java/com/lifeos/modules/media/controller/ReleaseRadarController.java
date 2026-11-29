@@ -2,6 +2,8 @@ package com.lifeos.modules.media.controller;
 
 import com.lifeos.core.security.UserContext;
 import com.lifeos.modules.media.dto.MediaOverviewDTO;
+import com.lifeos.modules.media.dto.RateSerieRequestDTO;
+import com.lifeos.modules.media.dto.RecentWatchlistItemDTO;
 import com.lifeos.modules.media.dto.ReleaseRadarDTO;
 import com.lifeos.modules.media.dto.WeeklyCalendarDayDTO;
 import com.lifeos.modules.media.dto.SerieWatchStatusDTO;
@@ -10,12 +12,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping({"/api/v1/gaming/radar", "/api/v1/media/radar", "/api/v1/media"})
@@ -147,5 +151,31 @@ public class ReleaseRadarController {
         String safeUserId = UserContext.resolveUserId(userId);
         radarService.resetRewatch(safeUserId, serieId, authHeader);
         return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/series/rate")
+    public ResponseEntity<Void> rateSerie(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestBody RateSerieRequestDTO request,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String safeUserId = UserContext.resolveUserId(userId);
+        radarService.rateSerie(safeUserId, request, authHeader);
+        return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/sync")
+    public ResponseEntity<Map<String, Object>> syncWithLmsFilmes(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String safeUserId = UserContext.resolveUserId(userId);
+        return ResponseEntity.ok(radarService.syncWithLmsFilmes(safeUserId, authHeader));
+    }
+
+    @GetMapping("/recent-watchlist")
+    public ResponseEntity<List<RecentWatchlistItemDTO>> getRecentWatchlist(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String safeUserId = UserContext.resolveUserId(userId);
+        return ResponseEntity.ok(radarService.getRecentWatchlist(safeUserId, authHeader));
     }
 }

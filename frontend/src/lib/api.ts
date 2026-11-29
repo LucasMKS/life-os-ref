@@ -606,6 +606,38 @@ export const radarApi = {
     });
     return response.data;
   },
+  rateSerie: async (payload: {
+    serieId: string;
+    rating: number;
+    title?: string;
+    posterPath?: string | null;
+    comment?: string;
+    rewatchCount?: number;
+  }) => {
+    const response = await api.post("/gaming/radar/series/rate", payload);
+    return response.data;
+  },
+  syncWithLmsFilmes: async (): Promise<{
+    synced: boolean;
+    addedEpisodes?: number;
+    removedEpisodes?: number;
+    removedGhosts?: number;
+  }> => {
+    const response = await api.post("/gaming/radar/sync");
+    return response.data;
+  },
+  getRecentWatchlist: async (): Promise<
+    {
+      id: string;
+      mediaType: "MOVIE" | "SERIES";
+      title: string;
+      posterPath: string | null;
+      addedAt: string;
+    }[]
+  > => {
+    const response = await api.get("/gaming/radar/recent-watchlist");
+    return response.data;
+  },
 };
 
 

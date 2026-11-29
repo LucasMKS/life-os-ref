@@ -1,11 +1,46 @@
-import { ArrowUpRight, Film } from "lucide-react";
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowUpRight, Film, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { MediaDashboard } from "@/components/media/media-page";
 import { PageHeader, PageShell } from "@/components/ui/page-shell";
 import { LMS_BASE_URL } from "@/components/media/media-poster";
 import { sanitizeUrl } from "@/lib/security";
+import { radarApi } from "@/lib/api";
 
 export default function MediaPage() {
   const safeLmsUrl = sanitizeUrl(LMS_BASE_URL);
+  const queryClient = useQueryClient();
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSync = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const res = await radarApi.syncWithLmsFilmes();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["media-episodes-to-watch"] }),
+        queryClient.invalidateQueries({ queryKey: ["media-upcoming-radar"] }),
+        queryClient.invalidateQueries({ queryKey: ["media-weekly-calendar"] }),
+        queryClient.invalidateQueries({ queryKey: ["media-recent-watchlist-preview"] }),
+      ]);
+
+      const added = res?.addedEpisodes ?? 0;
+      const removed = res?.removedEpisodes ?? 0;
+      const ghosts = res?.removedGhosts ?? 0;
+      const changes = added + removed + ghosts;
+
+      toast.success(
+        changes > 0
+          ? `Sincronizado com LMS Filmes! (+${added} eps, -${removed} eps${ghosts > 0 ? `, ${ghosts} removida(s)` : ""})`
+          : "Sincronizado com o LMS Filmes! Tudo atualizado.",
+      );
+    } catch {
+      toast.error("Não foi possível sincronizar com o LMS Filmes agora.");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   return (
     <PageShell maxWidth="7xl">
@@ -16,17 +51,30 @@ export default function MediaPage() {
         title="Filmes & Séries"
         subtitle="Próximos lançamentos, episódios para continuar assistindo e estatísticas da sua watchlist."
         actions={
-          safeLmsUrl ? (
-            <a
-              href={safeLmsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.05] text-zinc-200 border border-white/[0.08] hover:bg-white/[0.1] text-xs font-medium transition-colors"
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={handleSync}
+              disabled={syncing}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-500/10 text-purple-200 border border-purple-500/25 hover:bg-purple-500/20 disabled:opacity-60 text-xs font-medium transition-colors cursor-pointer"
+              title="Reconciliar episódios e limpar cache do Radar com o LMS Filmes"
             >
-              <span>Gerenciar no LMS Filmes</span>
-              <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400" />
-            </a>
-          ) : null
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
+              <span>{syncing ? "Sincronizando..." : "Sincronizar"}</span>
+            </button>
+
+            {safeLmsUrl ? (
+              <a
+                href={safeLmsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.05] text-zinc-200 border border-white/[0.08] hover:bg-white/[0.1] text-xs font-medium transition-colors"
+              >
+                <span>Gerenciar no LMS Filmes</span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400" />
+              </a>
+            ) : null}
+          </div>
         }
       />
 

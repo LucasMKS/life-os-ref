@@ -60,6 +60,7 @@ telegram:
 app:
   site-url: ${SITE_URL:http://localhost:5173}
   bot-user-id: ${BOT_USER_ID:}
+  internal-sync-key: ${INTERNAL_SYNC_KEY:${jwt.secret}}
   lmsfavorite-url: ${LMSFAVORITE_URL:http://lmsfavorite:8083}
   lmsrating-url: ${LMSRATING_URL:http://lmsrating:8082}
   twitch-automator:
