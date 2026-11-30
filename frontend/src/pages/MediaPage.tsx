@@ -28,11 +28,18 @@ export default function MediaPage() {
       const added = res?.addedEpisodes ?? 0;
       const removed = res?.removedEpisodes ?? 0;
       const ghosts = res?.removedGhosts ?? 0;
-      const changes = added + removed + ghosts;
+      const rewatches = res?.syncedRewatches ?? 0;
+      const changes = added + removed + ghosts + rewatches;
+
+      const details: string[] = [];
+      if (added > 0) details.push(`+${added} eps`);
+      if (removed > 0) details.push(`-${removed} eps`);
+      if (ghosts > 0) details.push(`${ghosts} removida(s)`);
+      if (rewatches > 0) details.push(`${rewatches} rewatch(es)`);
 
       toast.success(
         changes > 0
-          ? `Sincronizado com LMS Filmes! (+${added} eps, -${removed} eps${ghosts > 0 ? `, ${ghosts} removida(s)` : ""})`
+          ? `Sincronizado com LMS Filmes! (${details.join(", ")})`
           : "Sincronizado com o LMS Filmes! Tudo atualizado.",
       );
     } catch {

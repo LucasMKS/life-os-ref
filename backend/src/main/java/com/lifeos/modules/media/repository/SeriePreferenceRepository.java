@@ -12,5 +12,7 @@ import java.util.Optional;
 public interface SeriePreferenceRepository extends JpaRepository<SeriePreference, String> {
     Optional<SeriePreference> findByUserIdAndSerieId(String userId, String serieId);
 
+    List<SeriePreference> findByUserId(String userId);
+
     List<SeriePreference> findByUserIdAndSerieIdIn(String userId, Collection<String> serieIds);
 }

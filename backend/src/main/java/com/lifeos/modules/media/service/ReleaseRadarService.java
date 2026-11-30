@@ -2028,8 +2028,33 @@ public class ReleaseRadarService {
         int addedEpisodes = 0;
         int removedEpisodes = 0;
         int removedGhosts = 0;
+        int syncedRewatches = 0;
 
         try {
+            // Sincroniza também os contadores históricos de rewatch do LifeOS -> LMS Filmes
+            // (inclui séries já concluídas/avaliadas que não estão mais na watchlist remota)
+            List<SeriePreference> allUserPrefs = seriePreferenceRepository.findByUserId(userId);
+            for (SeriePreference pref : allUserPrefs) {
+                if (pref.getSerieId() != null && pref.getRewatchCount() > 0) {
+                    try {
+                        lmsRatingWebClient.patch()
+                                .uri(uriBuilder -> uriBuilder.path("/rate/series/{serieId}/rewatch")
+                                        .queryParam("rewatchCount", pref.getRewatchCount())
+                                        .build(pref.getSerieId()))
+                                .header(HttpHeaders.AUTHORIZATION, authHeader)
+                                .header("X-Sync-Source", "lifeos")
+                                .retrieve()
+                                .bodyToMono(Void.class)
+                                .timeout(Duration.ofSeconds(4))
+                                .block();
+                        syncedRewatches++;
+                    } catch (Exception e) {
+                        log.warn("Aviso ao sincronizar rewatchCount={} da série {} durante sync manual: {}",
+                                pref.getRewatchCount(), pref.getSerieId(), e.getMessage());
+                    }
+                }
+            }
+
             Map<String, String> remoteSeries = fetchWatchlistSeriesWithStatus(authHeader).block();
             if (remoteSeries != null && !remoteSeries.isEmpty()) {
                 List<UserTrackedMedia> localTracked = userTrackedMediaRepository.findByUserId(userId);
@@ -2092,7 +2117,8 @@ public class ReleaseRadarService {
                 "synced", true,
                 "addedEpisodes", addedEpisodes,
                 "removedEpisodes", removedEpisodes,
-                "removedGhosts", removedGhosts
+                "removedGhosts", removedGhosts,
+                "syncedRewatches", syncedRewatches
         );
     }
 

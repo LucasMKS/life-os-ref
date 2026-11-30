@@ -622,6 +622,7 @@ export const radarApi = {
     addedEpisodes?: number;
     removedEpisodes?: number;
     removedGhosts?: number;
+    syncedRewatches?: number;
   }> => {
     const response = await api.post("/gaming/radar/sync");
     return response.data;
