@@ -47,46 +47,36 @@ const normalizeGenre = (genre: string): string =>
 
 const getSerieCriteriaForGenres = (genres?: string[]) => {
   const weights: Record<string, number> = {
-    story: 3,
-    entertainment: 3,
-    acting: 2,
-    pacing: 2,
+    story: 2,
+    entertainment: 2,
+    acting: 1,
+    pacing: 1,
     visuals: 1,
     sound: 1,
   };
 
-  const matchedGenres: string[] = [];
-  let hasActingHeavy = false;
-  let isDocumentary = false;
-
   if (genres && genres.length > 0) {
     for (const rawGenre of genres) {
       const g = normalizeGenre(rawGenre);
-      let matched = false;
 
       if (g.includes("music")) {
-        weights.sound = Math.max(weights.sound, 3);
-        matched = true;
-      } else if (g.includes("animac") || g.includes("animat")) {
-        weights.visuals = Math.max(weights.visuals, 3);
-        matched = true;
+        weights.sound = 2;
       } else if (
+        g.includes("animac") ||
+        g.includes("animat") ||
         g.includes("ficcao") ||
         g.includes("sci-fi") ||
         g.includes("science fiction") ||
         g.includes("fantasia") ||
         g.includes("fantasy")
       ) {
-        weights.visuals = Math.max(weights.visuals, 2);
-        matched = true;
+        weights.visuals = 2;
       } else if (g.includes("acao") || g.includes("action") || g.includes("aventura") || g.includes("adventure")) {
-        weights.visuals = Math.max(weights.visuals, 2);
-        weights.pacing = Math.max(weights.pacing, 3);
-        matched = true;
+        weights.visuals = 2;
+        weights.pacing = 2;
       } else if (g.includes("terror") || g.includes("horror") || g.includes("suspense") || g.includes("thriller")) {
-        weights.sound = Math.max(weights.sound, 2);
-        weights.pacing = Math.max(weights.pacing, 3);
-        matched = true;
+        weights.sound = 2;
+        weights.pacing = 2;
       } else if (
         g.includes("drama") ||
         g.includes("crime") ||
@@ -94,29 +84,14 @@ const getSerieCriteriaForGenres = (genres?: string[]) => {
         g.includes("mystery") ||
         g.includes("romance")
       ) {
-        weights.acting = Math.max(weights.acting, 3);
-        hasActingHeavy = true;
-        matched = true;
-      } else if (g.includes("comedia") || g.includes("comedy")) {
-        weights.pacing = Math.max(weights.pacing, 3);
-        matched = true;
-      } else if (g.includes("document")) {
-        weights.pacing = Math.max(weights.pacing, 3);
-        isDocumentary = true;
-        matched = true;
+        weights.acting = 2;
+      } else if (g.includes("comedia") || g.includes("comedy") || g.includes("document")) {
+        weights.pacing = 2;
       }
-
-      if (matched && !matchedGenres.includes(rawGenre)) {
-        matchedGenres.push(rawGenre);
-      }
-    }
-
-    if (isDocumentary && !hasActingHeavy) {
-      weights.acting = 1;
     }
   }
 
-  const criteria = [
+  return [
     {
       id: "story",
       label: "Roteiro & História",
@@ -166,8 +141,6 @@ const getSerieCriteriaForGenres = (genres?: string[]) => {
       icon: Music,
     },
   ];
-
-  return { criteria, matchedGenres };
 };
 
 const SCORE_OPTIONS = [0, 1, 2, 3, 4, 5];
@@ -247,7 +220,7 @@ export function SerieRatingModal({
   completionContext,
   onSuccess,
 }: SerieRatingModalProps) {
-  const { criteria: serieCriteria, matchedGenres } = useMemo(
+  const serieCriteria = useMemo(
     () => getSerieCriteriaForGenres(genres),
     [genres],
   );
@@ -467,17 +440,9 @@ export function SerieRatingModal({
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-2.5">
-              <div className="flex flex-col gap-1.5 mb-1">
-                <p className="text-xs text-zinc-400 leading-relaxed">
-                  Dê uma nota de <span className="text-zinc-200 font-semibold">0 a 5</span> para cada critério. Itens com peso maior influenciam mais na nota final; você pode pular qualquer item com <span className="text-zinc-200 font-semibold">N/A</span>.
-                </p>
-                {matchedGenres.length > 0 && (
-                  <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-lg bg-purple-500/10 border border-purple-500/20 text-[11px] text-purple-300 font-medium">
-                    <Sparkles className="w-3 h-3 text-purple-400 shrink-0" />
-                    <span>Pesos adaptados para: {matchedGenres.join(", ")}</span>
-                  </div>
-                )}
-              </div>
+              <p className="text-xs text-zinc-400 leading-relaxed mb-1">
+                Dê uma nota de <span className="text-zinc-200 font-semibold">0 a 5</span> para cada critério. Você pode pular qualquer item que não se aplique usando <span className="text-zinc-200 font-semibold">N/A</span>.
+              </p>
 
               {serieCriteria.map((criterion) => {
                 const Icon = criterion.icon;
@@ -507,22 +472,9 @@ export function SerieRatingModal({
                           <Icon className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-sm font-semibold text-zinc-100 leading-tight">
-                              {criterion.label}
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
-                                criterion.weight === 3
-                                  ? "bg-purple-500/15 text-purple-300 border border-purple-500/25"
-                                  : criterion.weight === 2
-                                    ? "bg-zinc-800 text-zinc-300 border border-zinc-700/70"
-                                    : "bg-zinc-900 text-zinc-500 border border-zinc-800"
-                              }`}
-                            >
-                              Peso {criterion.weight}x
-                            </span>
-                          </div>
+                          <span className="text-sm font-semibold text-zinc-100 leading-tight block">
+                            {criterion.label}
+                          </span>
                           <p className="text-[11px] text-zinc-500 mt-0.5 leading-snug">
                             {criterion.description}
                           </p>
