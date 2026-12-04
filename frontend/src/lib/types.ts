@@ -483,6 +483,13 @@ export interface SerieWatchStatusDTO {
   nextAirDate?: string | null;
   firstAirDate?: string | null;
   rating?: number;
+  seasonTotalEpisodes?: Record<string, number>;
+}
+
+export interface SeasonRatingDTO {
+  seasonNumber: number;
+  rating: number;
+  comment?: string | null;
 }
 
 // ======================== SPORTS ========================

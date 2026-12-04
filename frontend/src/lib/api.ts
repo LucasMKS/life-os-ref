@@ -617,6 +617,21 @@ export const radarApi = {
     const response = await api.post("/gaming/radar/series/rate", payload);
     return response.data;
   },
+  rateSeason: async (payload: {
+    serieId: string;
+    seasonNumber: number;
+    rating: number;
+    comment?: string;
+  }) => {
+    const response = await api.post("/gaming/radar/seasons/rate", payload);
+    return response.data;
+  },
+  getSeasonRatings: async (
+    serieId: string,
+  ): Promise<{ seasonNumber: number; rating: number; comment?: string | null }[]> => {
+    const response = await api.get(`/gaming/radar/series/${serieId}/season-ratings`);
+    return response.data;
+  },
   syncWithLmsFilmes: async (): Promise<{
     synced: boolean;
     addedEpisodes?: number;

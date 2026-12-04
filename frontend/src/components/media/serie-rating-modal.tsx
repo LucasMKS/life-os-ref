@@ -6,8 +6,10 @@ import {
   BookOpen,
   Check,
   Clapperboard,
+  Flag,
   Flame,
   Layers,
+  Lightbulb,
   MessageSquare,
   Minus,
   Music,
@@ -25,6 +27,8 @@ import { radarApi } from "@/lib/api";
 interface SerieRatingModalProps {
   isOpen: boolean;
   onClose: () => void;
+  mode?: "serie" | "season";
+  seasonNumber?: number;
   serieId: string;
   title: string;
   posterUrl?: string | null;
@@ -48,11 +52,13 @@ const normalizeGenre = (genre: string): string =>
 const getSerieCriteriaForGenres = (genres?: string[]) => {
   const weights: Record<string, number> = {
     story: 2,
-    entertainment: 2,
+    direction: 1,
     acting: 1,
-    pacing: 1,
     visuals: 1,
     sound: 1,
+    originality: 1,
+    ending: 1,
+    entertainment: 2,
   };
 
   if (genres && genres.length > 0) {
@@ -73,10 +79,10 @@ const getSerieCriteriaForGenres = (genres?: string[]) => {
         weights.visuals = 2;
       } else if (g.includes("acao") || g.includes("action") || g.includes("aventura") || g.includes("adventure")) {
         weights.visuals = 2;
-        weights.pacing = 2;
+        weights.direction = 2;
       } else if (g.includes("terror") || g.includes("horror") || g.includes("suspense") || g.includes("thriller")) {
         weights.sound = 2;
-        weights.pacing = 2;
+        weights.direction = 2;
       } else if (
         g.includes("drama") ||
         g.includes("crime") ||
@@ -85,8 +91,12 @@ const getSerieCriteriaForGenres = (genres?: string[]) => {
         g.includes("romance")
       ) {
         weights.acting = 2;
-      } else if (g.includes("comedia") || g.includes("comedy") || g.includes("document")) {
-        weights.pacing = 2;
+      } else if (g.includes("comedia") || g.includes("comedy")) {
+        weights.direction = 2;
+        weights.acting = 2;
+      } else if (g.includes("document")) {
+        weights.direction = 2;
+        weights.originality = 2;
       }
     }
   }
@@ -96,39 +106,31 @@ const getSerieCriteriaForGenres = (genres?: string[]) => {
       id: "story",
       label: "Roteiro & História",
       shortLabel: "Roteiro",
-      description: "Enredo, diálogos e desenvolvimento",
+      description: "Enredo, diálogos e construção narrativa",
       weight: weights.story,
       icon: BookOpen,
     },
     {
-      id: "entertainment",
-      label: "Entretenimento & Impacto",
-      shortLabel: "Impacto",
-      description: "O quanto te prendeu, emocionou ou marcou",
-      weight: weights.entertainment,
-      icon: Flame,
+      id: "direction",
+      label: "Direção & Consistência",
+      shortLabel: "Direção",
+      description: "Condução, tom e equilíbrio entre episódios",
+      weight: weights.direction,
+      icon: Layers,
     },
     {
       id: "acting",
       label: "Atuações & Personagens",
       shortLabel: "Atuações",
-      description: "Elenco, química e carisma",
+      description: "Entrega do elenco, química e desenvolvimento",
       weight: weights.acting,
       icon: Users,
     },
     {
-      id: "pacing",
-      label: "Consistência",
-      shortLabel: "Consistência",
-      description: "Equilíbrio entre episódios e temporadas",
-      weight: weights.pacing,
-      icon: Layers,
-    },
-    {
       id: "visuals",
-      label: "Visual & Direção",
+      label: "Visual & Fotografia",
       shortLabel: "Visual",
-      description: "Fotografia, efeitos e direção de arte",
+      description: "Estética, iluminação, direção de arte e efeitos",
       weight: weights.visuals,
       icon: Clapperboard,
     },
@@ -136,9 +138,33 @@ const getSerieCriteriaForGenres = (genres?: string[]) => {
       id: "sound",
       label: "Trilha Sonora & Som",
       shortLabel: "Trilha",
-      description: "Músicas, ambientação e mixagem",
+      description: "Músicas, ambientação e design sonoro",
       weight: weights.sound,
       icon: Music,
+    },
+    {
+      id: "originality",
+      label: "Originalidade & Identidade",
+      shortLabel: "Originalidade",
+      description: "Criatividade, personalidade própria e frescor",
+      weight: weights.originality,
+      icon: Lightbulb,
+    },
+    {
+      id: "ending",
+      label: "Desfecho / Final",
+      shortLabel: "Desfecho",
+      description: "O encerramento fez jus à jornada?",
+      weight: weights.ending,
+      icon: Flag,
+    },
+    {
+      id: "entertainment",
+      label: "Impacto & Entretenimento",
+      shortLabel: "Impacto",
+      description: "O quanto te prendeu, emocionou ou ficou na cabeça",
+      weight: weights.entertainment,
+      icon: Flame,
     },
   ];
 };
@@ -211,6 +237,8 @@ const mergeSummaryIntoComment = (currentComment: string, summary: string): strin
 export function SerieRatingModal({
   isOpen,
   onClose,
+  mode = "serie",
+  seasonNumber,
   serieId,
   title,
   posterUrl,
@@ -229,6 +257,9 @@ export function SerieRatingModal({
   const [comment, setComment] = useState("");
   const [rewatchCount, setRewatchCount] = useState(initialRewatchCount);
   const [submitting, setSubmitting] = useState(false);
+  const [seasonRatings, setSeasonRatings] = useState<
+    { seasonNumber: number; rating: number; comment?: string | null }[]
+  >([]);
 
   const [showQuestionnaire, setShowQuestionnaire] = useState(false);
   const [answers, setAnswers] = useState<QuestionnaireAnswers>({});
@@ -245,13 +276,22 @@ export function SerieRatingModal({
       setIncludeSummary(false);
       setAppliedFromQuestionnaire(false);
       document.body.style.overflow = "hidden";
+
+      if (mode === "serie" && serieId) {
+        radarApi
+          .getSeasonRatings(serieId)
+          .then((list) => setSeasonRatings(Array.isArray(list) ? list : []))
+          .catch(() => setSeasonRatings([]));
+      } else {
+        setSeasonRatings([]);
+      }
     } else {
       document.body.style.overflow = "";
     }
     return () => {
       document.body.style.overflow = "";
     };
-  }, [isOpen, initialRating, initialRewatchCount]);
+  }, [isOpen, mode, serieId, initialRating, initialRewatchCount]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -322,24 +362,38 @@ export function SerieRatingModal({
 
     setSubmitting(true);
     try {
-      const posterPath = posterUrl?.includes("/t/p/")
-        ? posterUrl.slice(posterUrl.indexOf("/t/p/") + 5).replace(/^[^/]+/, "")
-        : posterUrl;
+      if (mode === "season" && seasonNumber != null) {
+        await radarApi.rateSeason({
+          serieId,
+          seasonNumber,
+          rating,
+          comment: comment.trim() || undefined,
+        });
+        toast.success(`Nota ${rating.toFixed(1)}/10 salva para Temporada ${seasonNumber} de ${title}!`);
+      } else {
+        const posterPath = posterUrl?.includes("/t/p/")
+          ? posterUrl.slice(posterUrl.indexOf("/t/p/") + 5).replace(/^[^/]+/, "")
+          : posterUrl;
 
-      await radarApi.rateSerie({
-        serieId,
-        rating,
-        title,
-        posterPath: posterPath || null,
-        comment: comment.trim() || undefined,
-        rewatchCount,
-      });
+        await radarApi.rateSerie({
+          serieId,
+          rating,
+          title,
+          posterPath: posterPath || null,
+          comment: comment.trim() || undefined,
+          rewatchCount,
+        });
 
-      toast.success(`Nota ${rating.toFixed(1)}/10 salva para ${title} e sincronizada com o LMS Filmes!`);
+        toast.success(`Nota ${rating.toFixed(1)}/10 salva para ${title} e sincronizada com o LMS Filmes!`);
+      }
       onSuccess?.();
       onClose();
     } catch {
-      toast.error("Erro ao salvar avaliação da série.");
+      toast.error(
+        mode === "season"
+          ? "Erro ao salvar avaliação da temporada."
+          : "Erro ao salvar avaliação da série.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -384,12 +438,25 @@ export function SerieRatingModal({
               <div className="min-w-0">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-purple-500/15 text-purple-300 border border-purple-500/25">
-                    <Tv className="w-3 h-3" /> Série
+                    {mode === "season" && seasonNumber != null ? (
+                      <>
+                        <Layers className="w-3 h-3" /> Temporada {seasonNumber}
+                      </>
+                    ) : (
+                      <>
+                        <Tv className="w-3 h-3" /> Série
+                      </>
+                    )}
                   </span>
                   <span className="text-[11px] font-medium text-zinc-400">
                     {showQuestionnaire
                       ? "Questionário de Critérios"
-                      : completionContext || (initialRating > 0 ? "Atualizar avaliação" : "Avaliar série")}
+                      : completionContext ||
+                        (mode === "season"
+                          ? "Avaliar temporada"
+                          : initialRating > 0
+                            ? "Atualizar avaliação"
+                            : "Avaliar série")}
                   </span>
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-white leading-snug line-clamp-2">
@@ -591,6 +658,46 @@ export function SerieRatingModal({
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
             <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
+              {/* Season Average Banner (when rating a full series that has rated seasons) */}
+              {mode === "serie" && seasonRatings.length > 0 && (() => {
+                const avgRaw =
+                  seasonRatings.reduce((acc, s) => acc + Number(s.rating || 0), 0) /
+                  seasonRatings.length;
+                const avgRounded = Math.min(10, Math.max(0.5, Math.round(avgRaw * 2) / 2));
+                return (
+                  <div className="rounded-2xl bg-purple-500/[0.08] border border-purple-500/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-semibold text-purple-200 flex items-center gap-1.5">
+                          <Layers className="w-3.5 h-3.5 text-purple-400" />
+                          Média das temporadas:
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/25 text-xs font-extrabold text-amber-300 tabular-nums">
+                          ★ {avgRaw.toFixed(1)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                        {seasonRatings.map((sr) => (
+                          <span
+                            key={sr.seasonNumber}
+                            className="px-2 py-0.5 rounded-md bg-zinc-950/70 border border-white/[0.06] text-[10px] font-medium text-zinc-400 tabular-nums"
+                          >
+                            T{sr.seasonNumber}: <strong className="text-zinc-200">{Number(sr.rating).toFixed(1)}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleManualRatingChange(avgRounded)}
+                      className="self-start sm:self-center shrink-0 px-3 py-1.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/30 text-xs font-semibold text-purple-200 transition-colors cursor-pointer"
+                    >
+                      Usar média ({avgRounded.toFixed(1)})
+                    </button>
+                  </div>
+                );
+              })()}
+
               {/* Rating Stage */}
               <div className="rounded-2xl bg-gradient-to-b from-zinc-900/75 to-zinc-900/35 border border-white/[0.07] p-4 sm:p-5 space-y-4">
                 <div className="flex items-center justify-between gap-3">
@@ -705,7 +812,8 @@ export function SerieRatingModal({
                 />
               </div>
 
-              {/* Rewatch */}
+              {/* Rewatch (only for full series) */}
+              {mode === "serie" && (
               <div className="flex items-center justify-between gap-3 px-4 py-3 bg-zinc-900/50 border border-white/[0.06] rounded-2xl">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center shrink-0">
@@ -739,6 +847,7 @@ export function SerieRatingModal({
                   </button>
                 </div>
               </div>
+              )}
             </div>
 
             <div className="px-5 sm:px-6 py-4 border-t border-white/[0.07] bg-[#0e0e11]/95 flex items-center justify-end gap-2 shrink-0">

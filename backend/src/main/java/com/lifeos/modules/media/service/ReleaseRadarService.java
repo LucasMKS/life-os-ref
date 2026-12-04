@@ -13,8 +13,10 @@ import com.lifeos.modules.media.dto.EpisodeDTO;
 import com.lifeos.modules.media.dto.LmsWebhookEventDTO;
 import com.lifeos.modules.media.dto.SerieWatchStatusDTO;
 import com.lifeos.modules.media.dto.RatingStatusDTO;
+import com.lifeos.modules.media.dto.RateSeasonRequestDTO;
 import com.lifeos.modules.media.dto.RateSerieRequestDTO;
 import com.lifeos.modules.media.dto.RecentWatchlistItemDTO;
+import com.lifeos.modules.media.dto.SeasonRatingDTO;
 import com.lifeos.modules.media.dto.MediaOverviewDTO;
 import com.lifeos.modules.media.dto.ReleaseRadarDTO;
 import com.lifeos.modules.media.dto.WeeklyCalendarDayDTO;
@@ -1192,11 +1194,23 @@ public class ReleaseRadarService {
                                         }
                                     }
 
+                                    // Garante mapa preciso do total real de episódios por temporada (incluindo futuros)
+                                    Map<Integer, Integer> finalSeasonTotalEpisodes = new HashMap<>(seasonEpisodeCounts);
+                                    for (EpisodeDTO ep : allEpisodes) {
+                                        if (ep.seasonNumber() != null && ep.seasonNumber() > 0) {
+                                            int countInSeason = (int) allEpisodes.stream()
+                                                    .filter(e -> ep.seasonNumber().equals(e.seasonNumber()))
+                                                    .count();
+                                            finalSeasonTotalEpisodes.merge(ep.seasonNumber(), countInSeason, Math::max);
+                                        }
+                                    }
+
                                     return new SerieWatchStatusDTO(
                                             tmdbId, title, posterUrl, nextToWatch,
                                             unwatchedCount, enrichedEpisodes.size(), enrichedEpisodes, watchLater,
                                             rewatching, rewatchCount,
-                                            inProduction, status, genres, networks, nextAirDate, rating
+                                            inProduction, status, genres, networks, nextAirDate, rating,
+                                            finalSeasonTotalEpisodes
                                     );
                                 });
                     } catch (Exception e) {
@@ -2277,6 +2291,70 @@ public class ReleaseRadarService {
 
         evictRadarCache(userId);
         log.info("Série {} avaliada via LifeOS (nota={}, userId={})", request.serieId(), request.rating(), userId);
+    }
+
+    public void rateSeason(String userId, RateSeasonRequestDTO request, String authHeader) {
+        if (request == null || request.serieId() == null || request.seasonNumber() == null || request.rating() == null) {
+            throw new IllegalArgumentException("serieId, seasonNumber e rating são obrigatórios");
+        }
+
+        if (authHeader != null && !authHeader.isBlank()) {
+            Map<String, Object> body = new HashMap<>();
+            body.put("serieId", request.serieId());
+            body.put("seasonNumber", request.seasonNumber());
+            body.put("rating", request.rating());
+            if (request.comment() != null && !request.comment().isBlank()) {
+                body.put("comment", request.comment().trim());
+            }
+
+            lmsRatingWebClient.post()
+                    .uri("/rate/seasons")
+                    .header(HttpHeaders.AUTHORIZATION, authHeader)
+                    .header("X-Sync-Source", "lifeos")
+                    .bodyValue(body)
+                    .retrieve()
+                    .bodyToMono(Void.class)
+                    .timeout(Duration.ofSeconds(8))
+                    .block();
+        }
+
+        log.info("Temporada {} da série {} avaliada via LifeOS (nota={}, userId={})",
+                request.seasonNumber(), request.serieId(), request.rating(), userId);
+    }
+
+    public List<SeasonRatingDTO> getSeasonRatings(String serieId, String authHeader) {
+        if (authHeader == null || authHeader.isBlank() || serieId == null || serieId.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<Map<String, Object>> raw = lmsRatingWebClient.get()
+                    .uri("/rate/seasons/serie/{serieId}", serieId)
+                    .header(HttpHeaders.AUTHORIZATION, authHeader)
+                    .retrieve()
+                    .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
+                    .timeout(Duration.ofSeconds(6))
+                    .onErrorResume(e -> {
+                        log.warn("Aviso ao buscar notas de temporadas da série {}: {}", serieId, e.getMessage());
+                        return Mono.just(List.of());
+                    })
+                    .block();
+
+            if (raw == null) return List.of();
+            List<SeasonRatingDTO> result = new ArrayList<>();
+            for (Map<String, Object> map : raw) {
+                Integer sn = map.get("seasonNumber") instanceof Number n ? n.intValue() : null;
+                Double rt = map.get("rating") instanceof Number n ? n.doubleValue() : null;
+                String cm = map.get("comment") != null ? String.valueOf(map.get("comment")) : null;
+                if (sn != null && rt != null) {
+                    result.add(new SeasonRatingDTO(sn, rt, cm));
+                }
+            }
+            result.sort(Comparator.comparing(SeasonRatingDTO::seasonNumber));
+            return result;
+        } catch (Exception e) {
+            log.warn("Erro ao buscar notas de temporadas da série {}: {}", serieId, e.getMessage());
+            return List.of();
+        }
     }
 }
 

@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, FilterPill, SurfacePanel } from "@/components/ui/page-shell";
-import { MediaPoster, buildLmsMediaUrl } from "@/components/media/media-poster";
+import { LMS_BASE_URL, MediaPoster, buildLmsMediaUrl } from "@/components/media/media-poster";
 import { SerieRatingModal } from "@/components/media/serie-rating-modal";
 import { radarApi } from "@/lib/api";
 import { useAuthStore } from "@/lib/authStore";
@@ -35,7 +35,10 @@ export function EpisodeWatchlist() {
   const [searchQuery, setSearchQuery] = useState("");
   const [ratingModalTarget, setRatingModalTarget] = useState<{
     show: SerieWatchStatusDTO;
+    mode: "serie" | "season";
+    seasonNumber?: number;
     context: string;
+    chainToSerieAfter?: boolean;
   } | null>(null);
 
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -104,46 +107,100 @@ export function EpisodeWatchlist() {
     const prevUnwatched = prevShow.episodes.filter((ep) => !ep.watched).length;
     const newUnwatched = updatedEpisodes.filter((ep) => !ep.watched).length;
 
-    // 1. Concluiu todos os episódios disponíveis da série
-    if (prevUnwatched > 0 && newUnwatched === 0) {
-      const label = prevShow.rating
-        ? `Você concluiu ${prevShow.title}! Quer atualizar sua nota (${prevShow.rating.toFixed(1)})?`
-        : `Você concluiu ${prevShow.title}! Deseja dar uma nota?`;
-      toast.success(label, {
-        duration: 8000,
-        action: {
-          label: prevShow.rating ? "Atualizar nota" : "Avaliar Série",
-          onClick: () =>
-            setRatingModalTarget({
-              show: prevShow,
-              context: "Série concluída!",
-            }),
-        },
-      });
-      return;
-    }
-
-    // 2. Concluiu uma temporada inteira (mas ainda há outras temporadas pendentes)
     const prevSeasonEps = prevShow.episodes.filter((ep) => ep.seasonNumber === seasonNumber);
     const updatedSeasonEps = updatedEpisodes.filter((ep) => ep.seasonNumber === seasonNumber);
     const prevSeasonUnwatched = prevSeasonEps.filter((ep) => !ep.watched).length;
     const newSeasonUnwatched = updatedSeasonEps.filter((ep) => !ep.watched).length;
 
-    if (prevSeasonEps.length > 0 && prevSeasonUnwatched > 0 && newSeasonUnwatched === 0) {
-      toast.success(
-        `Temporada ${seasonNumber} de ${prevShow.title} concluída! Quer avaliar a série?`,
-        {
+    const seasonTotalsMap = prevShow.seasonTotalEpisodes ?? {};
+    const totalInSeason =
+      seasonTotalsMap[String(seasonNumber)] ??
+      (seasonTotalsMap as Record<number, number>)[seasonNumber] ??
+      prevSeasonEps.length;
+
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+    const seasonNumsFromMap = Object.keys(seasonTotalsMap).map(Number).filter((n) => n > 0);
+    const seasonNumsFromEps = Array.from(new Set(prevShow.episodes.map((ep) => ep.seasonNumber)));
+    const allSeasonNums = Array.from(new Set([...seasonNumsFromMap, ...seasonNumsFromEps]));
+    const maxSeasonNumber = allSeasonNums.length > 0 ? Math.max(...allSeasonNums) : seasonNumber;
+    const isMultiSeason = allSeasonNums.length > 1;
+
+    // Verifica se a temporada atual ainda está em lançamento semanal (há episódios futuros nesta temporada)
+    const hasMoreEpisodesInSeason =
+      totalInSeason > prevSeasonEps.length ||
+      (seasonNumber === maxSeasonNumber &&
+        Boolean(prevShow.nextAirDate && prevShow.nextAirDate > todayStr) &&
+        totalInSeason > updatedSeasonEps.length);
+
+    const finishedSeasonCompletely =
+      prevSeasonEps.length > 0 &&
+      prevSeasonUnwatched > 0 &&
+      newSeasonUnwatched === 0 &&
+      !hasMoreEpisodesInSeason;
+
+    const caughtUpAllAired = prevUnwatched > 0 && newUnwatched === 0;
+
+    // Caso 1: Temporada ainda está em lançamento semanal -> NÃO pede nota da série/temporada;
+    // oferece atalho discreto para avaliar o episódio no LMS Filmes.
+    if (caughtUpAllAired && !finishedSeasonCompletely) {
+      const seasonPageUrl = `${LMS_BASE_URL.replace(/\/$/, "")}/series/${prevShow.tmdbId}/season/${seasonNumber}`;
+      toast.info(`Você está em dia com ${prevShow.title}!`, {
+        duration: 7000,
+        action: {
+          label: "Avaliar Episódio",
+          onClick: () => window.open(seasonPageUrl, "_blank", "noopener,noreferrer"),
+        },
+      });
+      return;
+    }
+
+    // Caso 2: Terminou uma temporada completa (sem episódios futuros nela)
+    if (finishedSeasonCompletely) {
+      // 2a. Série com múltiplas temporadas
+      if (isMultiSeason) {
+        const isLastLaunchedSeason = caughtUpAllAired && seasonNumber >= maxSeasonNumber;
+        toast.success(
+          isLastLaunchedSeason
+            ? `Você concluiu a Temporada ${seasonNumber} de ${prevShow.title}! Avalie a temporada e depois a série.`
+            : `Temporada ${seasonNumber} de ${prevShow.title} concluída! Deseja avaliar esta temporada?`,
+          {
+            duration: 9000,
+            action: {
+              label: `Avaliar Temp. ${seasonNumber}`,
+              onClick: () =>
+                setRatingModalTarget({
+                  show: prevShow,
+                  mode: "season",
+                  seasonNumber,
+                  context: `Temporada ${seasonNumber} concluída!`,
+                  chainToSerieAfter: isLastLaunchedSeason,
+                }),
+            },
+          },
+        );
+        return;
+      }
+
+      // 2b. Série de 1 temporada (minissérie / 1ª temporada finalizada)
+      if (caughtUpAllAired) {
+        const label = prevShow.rating
+          ? `Você concluiu ${prevShow.title}! Quer atualizar sua nota (${prevShow.rating.toFixed(1)})?`
+          : `Você concluiu ${prevShow.title}! Deseja dar uma nota?`;
+        toast.success(label, {
           duration: 8000,
           action: {
-            label: prevShow.rating ? "Atualizar nota" : "Avaliar",
+            label: prevShow.rating ? "Atualizar nota" : "Avaliar Série",
             onClick: () =>
               setRatingModalTarget({
                 show: prevShow,
-                context: `Temporada ${seasonNumber} concluída!`,
+                mode: "serie",
+                context: "Série concluída!",
               }),
           },
-        },
-      );
+        });
+      }
     }
   };
 
@@ -1176,16 +1233,34 @@ export function EpisodeWatchlist() {
         <SerieRatingModal
           isOpen={!!ratingModalTarget}
           onClose={() => setRatingModalTarget(null)}
+          mode={ratingModalTarget.mode}
+          seasonNumber={ratingModalTarget.seasonNumber}
           serieId={ratingModalTarget.show.tmdbId}
           title={ratingModalTarget.show.title}
           posterUrl={ratingModalTarget.show.posterUrl}
           genres={ratingModalTarget.show.genres}
-          initialRating={ratingModalTarget.show.rating ?? 0}
+          initialRating={
+            ratingModalTarget.mode === "serie"
+              ? ratingModalTarget.show.rating ?? 0
+              : 0
+          }
           initialRewatchCount={ratingModalTarget.show.rewatchCount ?? 0}
           completionContext={ratingModalTarget.context}
           onSuccess={() => {
             queryClient.invalidateQueries({ queryKey: ["media-episodes-to-watch"] });
             queryClient.invalidateQueries({ queryKey: ["media-upcoming-radar"] });
+
+            if (ratingModalTarget.mode === "season" && ratingModalTarget.chainToSerieAfter) {
+              const showToRate = ratingModalTarget.show;
+              // Pequeno atraso para a transição visual entre modal de temporada -> modal da série
+              setTimeout(() => {
+                setRatingModalTarget({
+                  show: showToRate,
+                  mode: "serie",
+                  context: "Agora avalie a série completa!",
+                });
+              }, 150);
+            }
           }}
         />
       )}

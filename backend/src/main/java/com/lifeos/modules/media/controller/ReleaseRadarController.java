@@ -2,15 +2,18 @@ package com.lifeos.modules.media.controller;
 
 import com.lifeos.core.security.UserContext;
 import com.lifeos.modules.media.dto.MediaOverviewDTO;
+import com.lifeos.modules.media.dto.RateSeasonRequestDTO;
 import com.lifeos.modules.media.dto.RateSerieRequestDTO;
 import com.lifeos.modules.media.dto.RecentWatchlistItemDTO;
 import com.lifeos.modules.media.dto.ReleaseRadarDTO;
+import com.lifeos.modules.media.dto.SeasonRatingDTO;
 import com.lifeos.modules.media.dto.WeeklyCalendarDayDTO;
 import com.lifeos.modules.media.dto.SerieWatchStatusDTO;
 import com.lifeos.modules.media.service.ReleaseRadarService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -161,6 +164,23 @@ public class ReleaseRadarController {
         String safeUserId = UserContext.resolveUserId(userId);
         radarService.rateSerie(safeUserId, request, authHeader);
         return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/seasons/rate")
+    public ResponseEntity<Void> rateSeason(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestBody RateSeasonRequestDTO request,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String safeUserId = UserContext.resolveUserId(userId);
+        radarService.rateSeason(safeUserId, request, authHeader);
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/series/{serieId}/season-ratings")
+    public ResponseEntity<List<SeasonRatingDTO>> getSeasonRatings(
+            @PathVariable String serieId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        return ResponseEntity.ok(radarService.getSeasonRatings(serieId, authHeader));
     }
 
     @PostMapping("/sync")

@@ -1,6 +1,7 @@
 package com.lifeos.modules.media.dto;
 
 import java.util.List;
+import java.util.Map;
 
 public record SerieWatchStatusDTO(
     String tmdbId,
@@ -18,5 +19,6 @@ public record SerieWatchStatusDTO(
     List<String> genres,
     List<String> networks,
     String nextAirDate,
-    Double rating
+    Double rating,
+    Map<Integer, Integer> seasonTotalEpisodes
 ) {}
