@@ -262,9 +262,42 @@ export default function BookDetailsPage() {
     };
   };
 
+  const getEffectiveStartDate = () => {
+    if (!book || book.status === "WANT_TO_READ") return null;
+    if (book.startedAt) return new Date(book.startedAt);
+    if (Array.isArray(book.sessions) && book.sessions.length > 0) {
+      const timestamps = book.sessions
+        .map((s: any) => (s?.sessionDate ? new Date(s.sessionDate).getTime() : NaN))
+        .filter((t: number) => Number.isFinite(t));
+      if (timestamps.length > 0) {
+        return new Date(Math.min(...timestamps));
+      }
+    }
+    return new Date();
+  };
+
   const generateReadingCalendar = () => {
-    if (!book) return { days: [], totalPages: 0 };
-    const startDate = new Date(book.startedAt || book.createdAt || Date.now());
+    if (!book || book.status === "WANT_TO_READ") {
+      return {
+        days: [],
+        totalPages: 0,
+        pageRangeLabel: "",
+        pagePagesTotal: 0,
+        notStarted: true,
+      };
+    }
+
+    const startDate = getEffectiveStartDate();
+    if (!startDate) {
+      return {
+        days: [],
+        totalPages: 0,
+        pageRangeLabel: "",
+        pagePagesTotal: 0,
+        notStarted: true,
+      };
+    }
+
     const endDate =
       book.status === "READ" && book.finishedAt
         ? new Date(book.finishedAt)
@@ -354,12 +387,13 @@ export default function BookDetailsPage() {
       totalPages,
       pageRangeLabel,
       pagePagesTotal,
+      notStarted: false,
     };
   };
 
   const getReadingDuration = () => {
-    if (!book?.startedAt) return null;
-    const start = new Date(book.startedAt);
+    const start = getEffectiveStartDate();
+    if (!start || !book || book.status === "WANT_TO_READ") return null;
     const end = book.finishedAt ? new Date(book.finishedAt) : new Date();
     start.setHours(0, 0, 0, 0);
     end.setHours(0, 0, 0, 0);
@@ -374,6 +408,7 @@ export default function BookDetailsPage() {
     totalPages: calendarTotalPages,
     pageRangeLabel,
     pagePagesTotal,
+    notStarted: calendarNotStarted,
   } = generateReadingCalendar();
 
   const initializedBookIdRef = useRef<string | null>(null);
@@ -694,9 +729,7 @@ export default function BookDetailsPage() {
                         Início
                       </span>
                       <span className="text-zinc-200 font-medium">
-                        {new Date(
-                          book.startedAt || book.createdAt,
-                        ).toLocaleDateString("pt-BR", {
+                        {(getEffectiveStartDate() ?? new Date()).toLocaleDateString("pt-BR", {
                           day: "2-digit",
                           month: "short",
                           year: "numeric",
@@ -963,6 +996,14 @@ export default function BookDetailsPage() {
               ) : null
             }
           >
+            {calendarNotStarted ? (
+              <EmptyState
+                icon={<TrendingUp className="w-5 h-5 text-emerald-400" />}
+                title="Livro na fila de leitura"
+                description="O ritmo de leitura começa a contar os dias assim que este livro passar para 'Lendo Agora'."
+              />
+            ) : (
+              <>
             {(pageRangeLabel || pagePagesTotal > 0) && (
               <div className="flex items-center justify-between text-[11px] text-zinc-400 mb-3">
                 <span className="font-medium">{pageRangeLabel}</span>
@@ -1035,6 +1076,8 @@ export default function BookDetailsPage() {
                 <span>Mais</span>
               </div>
             </div>
+              </>
+            )}
           </SurfacePanel>
 
           <SurfacePanel

@@ -16,7 +16,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,6 +65,19 @@ public class ReadingService {
 
     @Value("${google.books.api.key}")
     private String googleApiKey;
+
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void resetStartedAtForQueuedBooksOnStartup() {
+        try {
+            int updated = repository.resetStartedAtForQueuedBooks();
+            if (updated > 0) {
+                log.info("Ritmo de leitura resetado (startedAt=null) para {} livro(s) na fila de leitura (WANT_TO_READ).", updated);
+            }
+        } catch (Exception e) {
+            log.warn("Aviso ao limpar startedAt de livros na fila de leitura: {}", e.getMessage());
+        }
+    }
 
     /**
      * Busca livros nas APIs externas. Estratégia:
@@ -242,7 +257,9 @@ public class ReadingService {
             book.setStatus("WANT_TO_READ");
         }
 
-        if ("READING".equals(book.getStatus()) && book.getStartedAt() == null) {
+        if ("WANT_TO_READ".equals(book.getStatus())) {
+            book.setStartedAt(null);
+        } else if ("READING".equals(book.getStatus()) && book.getStartedAt() == null) {
             book.setStartedAt(LocalDateTime.now());
         }
 
@@ -294,6 +311,8 @@ public class ReadingService {
 
             if ("WANT_TO_READ".equals(book.getStatus()) && newPagesRead > 0) {
                 book.setStatus("READING");
+                book.setStartedAt(LocalDateTime.now());
+            } else if ("READING".equals(book.getStatus()) && book.getStartedAt() == null) {
                 book.setStartedAt(LocalDateTime.now());
             }
 
@@ -380,6 +399,13 @@ public class ReadingService {
 
         boolean wasRead = "READ".equals(book.getStatus());
         boolean isNowFinished = book.getTotalPages() > 0 && newReadPages >= book.getTotalPages();
+
+        if ("WANT_TO_READ".equals(book.getStatus()) && newReadPages > 0) {
+            book.setStatus("READING");
+            if (book.getStartedAt() == null) {
+                book.setStartedAt(date.atStartOfDay());
+            }
+        }
 
         if (isNowFinished && !wasRead) {
             book.setStatus("READ");

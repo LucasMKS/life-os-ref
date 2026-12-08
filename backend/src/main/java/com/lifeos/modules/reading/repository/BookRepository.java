@@ -2,6 +2,7 @@ package com.lifeos.modules.reading.repository;
 
 import com.lifeos.modules.reading.model.Book;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -22,4 +23,8 @@ public interface BookRepository extends JpaRepository<Book, String> {
 
     @Query("SELECT AVG(b.rating) FROM Book b WHERE b.userId = :userId AND b.status = 'READ' AND b.rating IS NOT NULL")
     Double averageRatingOfFinishedBooks(@Param("userId") String userId);
+
+    @Modifying
+    @Query("UPDATE Book b SET b.startedAt = NULL WHERE b.status = 'WANT_TO_READ' AND b.startedAt IS NOT NULL")
+    int resetStartedAtForQueuedBooks();
 }
