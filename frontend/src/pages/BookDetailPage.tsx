@@ -4,14 +4,20 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { readingApi } from "@/lib/api";
 import { sanitizeUrl } from "@/lib/security";
 import { SmartBookCover } from "@/components/reading/smart-book-cover";
+import { BookRatingQuestionnaireModal } from "@/components/reading/book-rating-questionnaire";
 import { PageShell, SurfacePanel, EmptyState } from "@/components/ui/page-shell";
 import {
   ArrowLeft,
+  BookOpen,
   CheckCircle2,
+  Flame,
   ImageIcon,
   Loader2,
   MessageSquareQuote,
+  PauseCircle,
+  Quote,
   Save,
+  Sparkles,
   Star,
   TrendingUp,
   Building2,
@@ -36,6 +42,9 @@ export default function BookDetailsPage() {
   const starsContainerRef = useRef<HTMLDivElement>(null);
   const [review, setReview] = useState("");
   const [newNote, setNewNote] = useState("");
+  const [newNoteType, setNewNoteType] = useState<"NOTE" | "QUOTE">("NOTE");
+  const [newNotePage, setNewNotePage] = useState("");
+  const [isQuestionnaireOpen, setIsQuestionnaireOpen] = useState(false);
 
   const [isEditingCover, setIsEditingCover] = useState(false);
   const [coverUrlInput, setCoverUrlInput] = useState("");
@@ -47,7 +56,7 @@ export default function BookDetailsPage() {
   const [editingNoteContent, setEditingNoteContent] = useState("");
 
   const [calendarPage, setCalendarPage] = useState(0);
-  const MAX_NOTE_CHARS = 250;
+  const MAX_NOTE_CHARS = 500;
 
   const [editingDay, setEditingDay] = useState<{
     dateKey: string;
@@ -76,11 +85,42 @@ export default function BookDetailsPage() {
   const addNoteMutation = useMutation({
     mutationFn: readingApi.addBookNote,
     onSuccess: () => {
-      toast.success("Anotação salva!");
+      toast.success(newNoteType === "QUOTE" ? "Citação salva!" : "Anotação salva!");
       setNewNote("");
+      setNewNotePage("");
       queryClient.invalidateQueries({ queryKey: ["book-details", bookId] });
+      queryClient.invalidateQueries({ queryKey: ["reading-recent-notes"] });
     },
     onError: () => toast.error("Erro ao adicionar anotação."),
+  });
+
+  const updateStatusMutation = useMutation({
+    mutationFn: readingApi.updateStatus,
+    onSuccess: (_, variables) => {
+      toast.success(
+        variables.status === "READING"
+          ? "Leitura iniciada!"
+          : variables.status === "WANT_TO_READ"
+            ? "Livro pausado e movido para a fila."
+            : "Livro finalizado!",
+      );
+      queryClient.invalidateQueries({ queryKey: ["book-details", bookId] });
+      queryClient.invalidateQueries({ queryKey: ["reading-library"] });
+      queryClient.invalidateQueries({ queryKey: ["reading-summary"] });
+    },
+    onError: () => toast.error("Erro ao atualizar status."),
+  });
+
+  const quickProgressMutation = useMutation({
+    mutationFn: readingApi.updateProgress,
+    onSuccess: () => {
+      toast.success("Progresso atualizado!");
+      queryClient.invalidateQueries({ queryKey: ["book-details", bookId] });
+      queryClient.invalidateQueries({ queryKey: ["reading-library"] });
+      queryClient.invalidateQueries({ queryKey: ["reading-pulse"] });
+      queryClient.invalidateQueries({ queryKey: ["reading-summary"] });
+    },
+    onError: () => toast.error("Erro ao atualizar progresso."),
   });
 
   const editNoteMutation = useMutation({
@@ -402,6 +442,20 @@ export default function BookDetailsPage() {
     );
     return diffDays === 0 ? 1 : diffDays;
   };
+
+  // Dias em que o usuário EFETIVAMENTE registrou leitura (> 0 páginas)
+  const getEffectiveReadingDays = () => {
+    if (!book || !Array.isArray(book.sessions)) return 0;
+    const uniqueDays = new Set<string>();
+    book.sessions.forEach((s: any) => {
+      if (s?.sessionDate && Number(s?.pagesRead) > 0) {
+        uniqueDays.add(toLocalDateKey(new Date(s.sessionDate)));
+      }
+    });
+    return uniqueDays.size;
+  };
+
+  const effectiveReadingDays = getEffectiveReadingDays();
 
   const {
     days: calendarDays,
@@ -755,22 +809,99 @@ export default function BookDetailsPage() {
                     )}
                   </div>
 
-                  {book.finishedAt ? (
-                    <div className="inline-flex items-center gap-1.5 bg-white/[0.04] text-zinc-200 px-3 py-1.5 rounded-xl border border-white/[0.08] font-medium">
-                      <Calendar className="w-3.5 h-3.5 text-zinc-400" />
-                      <span>
-                        {duration} {duration === 1 ? "dia" : "dias"} de leitura
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="inline-flex items-center gap-1.5 bg-emerald-500/10 text-emerald-400 px-3 py-1.5 rounded-xl border border-emerald-500/20 font-medium">
-                      <TrendingUp className="w-3.5 h-3.5" />
-                      <span>
-                        Lendo há {duration} {duration === 1 ? "dia" : "dias"}
-                      </span>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {book.finishedAt ? (
+                      <>
+                        {effectiveReadingDays > 0 && (
+                          <div
+                            className="inline-flex items-center gap-1.5 bg-emerald-500/10 text-emerald-300 px-3 py-1.5 rounded-xl border border-emerald-500/25 font-semibold"
+                            title="Dias em que você efetivamente registrou páginas lidas no Ritmo de Leitura"
+                          >
+                            <Flame className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>
+                              {effectiveReadingDays}{" "}
+                              {effectiveReadingDays === 1 ? "dia lido" : "dias lidos"}
+                            </span>
+                            {book.readPages > 0 && (
+                              <span className="text-[10px] font-mono text-emerald-300/75 ml-0.5">
+                                ({Math.round(book.readPages / effectiveReadingDays)} págs/dia)
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <div className="inline-flex items-center gap-1.5 bg-white/[0.04] text-zinc-300 px-3 py-1.5 rounded-xl border border-white/[0.08] font-medium">
+                          <Calendar className="w-3.5 h-3.5 text-zinc-400" />
+                          <span>
+                            {effectiveReadingDays > 0 ? "em " : ""}
+                            {duration} {duration === 1 ? "dia corrido" : "dias corridos"}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {effectiveReadingDays > 0 && (
+                          <div className="inline-flex items-center gap-1.5 bg-emerald-500/10 text-emerald-300 px-3 py-1.5 rounded-xl border border-emerald-500/25 font-semibold">
+                            <Flame className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>
+                              {effectiveReadingDays}{" "}
+                              {effectiveReadingDays === 1 ? "dia lido" : "dias lidos"}
+                            </span>
+                          </div>
+                        )}
+                        <div className="inline-flex items-center gap-1.5 bg-white/[0.04] text-zinc-300 px-3 py-1.5 rounded-xl border border-white/[0.08] font-medium">
+                          <TrendingUp className="w-3.5 h-3.5 text-zinc-400" />
+                          <span>
+                            Lendo há {duration} {duration === 1 ? "dia" : "dias"}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
+
+                {/* Quick progress + Pause/Resume actions */}
+                {book.status === "READING" && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] text-zinc-500 mr-1">Registrar rápido:</span>
+                      {[10, 20, 30].map((delta) => (
+                        <button
+                          key={delta}
+                          type="button"
+                          disabled={quickProgressMutation.isPending}
+                          onClick={() => {
+                            const next =
+                              totalPages > 0
+                                ? Math.min(totalPages, readPages + delta)
+                                : readPages + delta;
+                            quickProgressMutation.mutate({
+                              id: book.id,
+                              pagesRead: next,
+                              totalPages,
+                            });
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-300 text-[11px] font-mono font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          +{delta} págs
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={updateStatusMutation.isPending}
+                      onClick={() =>
+                        updateStatusMutation.mutate({
+                          bookId: book.id,
+                          status: "WANT_TO_READ",
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-amber-500/10 border border-white/[0.08] hover:border-amber-500/25 text-[11px] font-medium text-zinc-400 hover:text-amber-300 transition-colors cursor-pointer"
+                    >
+                      <PauseCircle className="w-3.5 h-3.5" /> Pausar leitura
+                    </button>
+                  </div>
+                )}
 
                 {!book.finishedAt &&
                   book.status === "READING" &&
@@ -797,6 +928,26 @@ export default function BookDetailsPage() {
                   })()}
               </div>
             )}
+            {book.status === "WANT_TO_READ" && (
+              <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] pt-4">
+                <span className="text-xs text-zinc-400">
+                  Este livro está na sua fila de leitura.
+                </span>
+                <button
+                  type="button"
+                  disabled={updateStatusMutation.isPending}
+                  onClick={() =>
+                    updateStatusMutation.mutate({
+                      bookId: book.id,
+                      status: "READING",
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5" /> Iniciar leitura
+                </button>
+              </div>
+            )}
           </SurfacePanel>
         </div>
       </div>
@@ -805,24 +956,72 @@ export default function BookDetailsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7">
           <SurfacePanel
-            title="Minhas Anotações"
+            title="Anotações & Citações"
             icon={<MessageSquareQuote className="w-4 h-4 text-emerald-400" />}
           >
-            <div className="flex flex-col gap-2 mb-6">
+            <div className="flex flex-col gap-2.5 mb-6">
+              {/* Type toggle + optional page */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-[#09090b] border border-white/[0.07]">
+                  <button
+                    type="button"
+                    onClick={() => setNewNoteType("NOTE")}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      newNoteType === "NOTE"
+                        ? "bg-white/[0.1] text-white"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    Anotação
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewNoteType("QUOTE")}
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      newNoteType === "QUOTE"
+                        ? "bg-amber-500/20 text-amber-300"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <Quote className="w-3 h-3" /> Citação
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] text-zinc-500">Página (opcional):</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={totalPages || undefined}
+                    value={newNotePage}
+                    onChange={(e) => setNewNotePage(e.target.value)}
+                    placeholder="Ex: 84"
+                    className="w-20 bg-[#09090b] border border-white/[0.08] focus:border-white/25 rounded-lg px-2.5 py-1 text-xs font-mono text-zinc-100 placeholder:text-zinc-600 focus:outline-none text-center"
+                  />
+                </div>
+              </div>
+
               <div className="relative">
                 <textarea
                   value={newNote}
                   onChange={(e) => setNewNote(e.target.value)}
                   maxLength={MAX_NOTE_CHARS}
-                  placeholder="Anotação rápida (Ex: O plot twist da pág 142 me pegou de surpresa...)"
+                  placeholder={
+                    newNoteType === "QUOTE"
+                      ? "Cole ou transcreva um trecho marcante do livro..."
+                      : "Anotação rápida (Ex: O plot twist da pág 142 me pegou de surpresa...)"
+                  }
                   className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-4 py-3 pb-7 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-white/25 transition-colors resize-none h-24"
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
                       if (newNote.trim()) {
+                        const parsedPage = parseInt(newNotePage, 10);
                         addNoteMutation.mutate({
                           bookId,
                           note: newNote.trim(),
+                          noteType: newNoteType,
+                          pageNumber: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : null,
                         });
                       }
                     }
@@ -839,14 +1038,22 @@ export default function BookDetailsPage() {
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={() =>
-                    addNoteMutation.mutate({ bookId, note: newNote.trim() })
-                  }
+                  onClick={() => {
+                    const parsedPage = parseInt(newNotePage, 10);
+                    addNoteMutation.mutate({
+                      bookId,
+                      note: newNote.trim(),
+                      noteType: newNoteType,
+                      pageNumber: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : null,
+                    });
+                  }}
                   disabled={!newNote.trim() || addNoteMutation.isPending}
-                  className="bg-zinc-100 hover:bg-white text-zinc-950 px-5 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 inline-flex items-center gap-2"
+                  className="bg-zinc-100 hover:bg-white text-zinc-950 px-5 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
                 >
                   {addNoteMutation.isPending ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : newNoteType === "QUOTE" ? (
+                    "Salvar Citação"
                   ) : (
                     "Adicionar Nota"
                   )}
@@ -861,14 +1068,26 @@ export default function BookDetailsPage() {
                     <div className="absolute -left-[25px] top-1.5 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-4 ring-[#111113]" />
 
                     <div className="flex items-center justify-between mb-1.5">
-                      <p className="text-xs text-zinc-400 font-medium">
-                        {new Date(note.createdAt).toLocaleDateString("pt-BR", {
-                          day: "2-digit",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-xs text-zinc-400 font-medium">
+                          {new Date(note.createdAt).toLocaleDateString("pt-BR", {
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </p>
+                        {note.noteType === "QUOTE" && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/25 text-[10px] font-semibold text-amber-300">
+                            <Quote className="w-2.5 h-2.5" /> Citação
+                          </span>
+                        )}
+                        {note.pageNumber && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.08] text-[10px] font-mono text-zinc-400">
+                            pág. {note.pageNumber}
+                          </span>
+                        )}
+                      </div>
 
                       {editingNoteId !== note.id && (
                         <div className="opacity-100 lg:opacity-0 lg:group-hover/note:opacity-100 transition-opacity flex gap-1">
@@ -940,6 +1159,10 @@ export default function BookDetailsPage() {
                           </button>
                         </div>
                       </div>
+                    ) : note.noteType === "QUOTE" ? (
+                      <blockquote className="text-sm text-zinc-200 italic bg-amber-500/[0.04] p-3.5 rounded-xl border border-amber-500/20 border-l-2 border-l-amber-400 leading-relaxed whitespace-pre-wrap">
+                        &ldquo;{note.note}&rdquo;
+                      </blockquote>
                     ) : (
                       <p className="text-sm text-zinc-300 bg-[#09090b] p-3.5 rounded-xl border border-white/[0.06] leading-relaxed whitespace-pre-wrap">
                         {note.note}
@@ -1181,6 +1404,15 @@ export default function BookDetailsPage() {
                   );
                 })}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setIsQuestionnaireOpen(true)}
+                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 text-xs font-medium text-emerald-300 transition-colors cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                Calcular nota por critérios
+              </button>
             </div>
 
             <div className="flex flex-col gap-2 mb-5">
@@ -1311,6 +1543,32 @@ export default function BookDetailsPage() {
           </div>
         </div>
       )}
+      <BookRatingQuestionnaireModal
+        isOpen={isQuestionnaireOpen}
+        onClose={() => setIsQuestionnaireOpen(false)}
+        bookTitle={book.title}
+        onApply={(roundedScore5, summaryText) => {
+          setRating(roundedScore5);
+          if (summaryText) {
+            setReview((prev) => {
+              const trimmed = prev.trim();
+              if (!trimmed) return summaryText;
+              const lines = trimmed.split("\n");
+              const idx = lines.findIndex((l) =>
+                l.trim().startsWith("Avaliação por critérios:"),
+              );
+              if (idx !== -1) {
+                lines[idx] = summaryText;
+                return lines.join("\n");
+              }
+              return `${trimmed}\n\n${summaryText}`;
+            });
+          }
+          toast.success(
+            `Nota ${roundedScore5.toFixed(1)} ★ aplicada! Revise e clique em Salvar Avaliação.`,
+          );
+        }}
+      />
     </PageShell>
   );
 }

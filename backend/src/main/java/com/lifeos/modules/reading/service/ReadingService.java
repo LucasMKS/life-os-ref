@@ -2,14 +2,17 @@ package com.lifeos.modules.reading.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lifeos.modules.reading.dto.ReadingGoalDto;
 import com.lifeos.modules.reading.dto.ReadingPulseDTO;
 import com.lifeos.modules.reading.dto.ReadingSummaryDTO;
 import com.lifeos.modules.reading.dto.RecentNoteDTO;
 import com.lifeos.modules.reading.model.Book;
 import com.lifeos.modules.reading.model.BookNote;
+import com.lifeos.modules.reading.model.ReadingGoal;
 import com.lifeos.modules.reading.model.ReadingSession;
 import com.lifeos.modules.reading.repository.BookNoteRepository;
 import com.lifeos.modules.reading.repository.BookRepository;
+import com.lifeos.modules.reading.repository.ReadingGoalRepository;
 import com.lifeos.modules.reading.repository.ReadingSessionRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -62,6 +65,7 @@ public class ReadingService {
     private final ObjectMapper objectMapper;
     private final ReadingSessionRepository sessionRepository;
     private final BookNoteRepository noteRepository;
+    private final ReadingGoalRepository readingGoalRepository;
 
     @Value("${google.books.api.key}")
     private String googleApiKey;
@@ -602,7 +606,7 @@ public class ReadingService {
         return book;
     }
 
-    public BookNote addBookNote(String userId, String bookId, String noteText) {
+    public BookNote addBookNote(String userId, String bookId, String noteText, String noteType, Integer pageNumber) {
         log.info("Adicionando nota no livro {} para o usuário {}", bookId, userId);
 
         Book book = repository.findById(bookId)
@@ -612,16 +616,21 @@ public class ReadingService {
             throw new IllegalArgumentException("Acesso negado.");
         }
 
+        String normalizedType = "QUOTE".equalsIgnoreCase(noteType) ? "QUOTE" : "NOTE";
+        Integer safePage = (pageNumber != null && pageNumber > 0) ? pageNumber : null;
+
         BookNote note = BookNote.builder()
                 .book(book)
                 .userId(userId)
                 .note(noteText)
+                .noteType(normalizedType)
+                .pageNumber(safePage)
                 .build();
 
         return noteRepository.save(note);
     }
 
-    public BookNote updateBookNote(String userId, String noteId, String newText) {
+    public BookNote updateBookNote(String userId, String noteId, String newText, String noteType, Integer pageNumber) {
         log.info("Atualizando nota {} para o usuário {}", noteId, userId);
         BookNote note = noteRepository.findById(noteId)
                 .orElseThrow(() -> new NoSuchElementException("Anotação não encontrada: " + noteId));
@@ -631,7 +640,76 @@ public class ReadingService {
         }
 
         note.setNote(newText);
+        if (noteType != null) {
+            note.setNoteType("QUOTE".equalsIgnoreCase(noteType) ? "QUOTE" : "NOTE");
+        }
+        if (pageNumber != null) {
+            note.setPageNumber(pageNumber > 0 ? pageNumber : null);
+        }
         return noteRepository.save(note);
+    }
+
+    @Transactional
+    public Book updateBookStatus(String userId, String bookId, String newStatus) {
+        if (newStatus == null || (!"WANT_TO_READ".equals(newStatus) && !"READING".equals(newStatus) && !"READ".equals(newStatus))) {
+            throw new IllegalArgumentException("Status inválido: " + newStatus);
+        }
+
+        Book book = repository.findById(bookId)
+                .orElseThrow(() -> new NoSuchElementException("Livro não encontrado: " + bookId));
+
+        if (userId != null && !userId.equals(book.getUserId())) {
+            throw new IllegalArgumentException("Acesso negado.");
+        }
+
+        book.setStatus(newStatus);
+        if ("WANT_TO_READ".equals(newStatus)) {
+            if (book.getReadPages() == 0) {
+                book.setStartedAt(null);
+            }
+            book.setFinishedAt(null);
+        } else if ("READING".equals(newStatus)) {
+            if (book.getStartedAt() == null) {
+                book.setStartedAt(LocalDateTime.now());
+            }
+            book.setFinishedAt(null);
+        } else if ("READ".equals(newStatus)) {
+            if (book.getStartedAt() == null) {
+                book.setStartedAt(LocalDateTime.now());
+            }
+            if (book.getFinishedAt() == null) {
+                book.setFinishedAt(LocalDateTime.now());
+            }
+            if (book.getTotalPages() > 0) {
+                book.setReadPages(book.getTotalPages());
+            }
+        }
+
+        return initializeDetails(repository.save(book));
+    }
+
+    @Transactional(readOnly = true)
+    public ReadingGoalDto getReadingGoal(String userId, Integer year) {
+        int targetYear = (year != null && year > 2000) ? year : LocalDate.now().getYear();
+        int targetBooks = readingGoalRepository.findByUserIdAndTargetYear(userId, targetYear)
+                .map(ReadingGoal::getTargetBooks)
+                .orElse(12);
+        return new ReadingGoalDto(targetYear, targetBooks);
+    }
+
+    @Transactional
+    public ReadingGoalDto upsertReadingGoal(String userId, int year, int targetBooks) {
+        int safeYear = year > 2000 ? year : LocalDate.now().getYear();
+        int safeTarget = Math.max(1, Math.min(365, targetBooks));
+
+        ReadingGoal goal = readingGoalRepository.findByUserIdAndTargetYear(userId, safeYear)
+                .orElseGet(() -> ReadingGoal.builder()
+                        .userId(userId)
+                        .targetYear(safeYear)
+                        .build());
+        goal.setTargetBooks(safeTarget);
+        readingGoalRepository.save(goal);
+        return new ReadingGoalDto(safeYear, safeTarget);
     }
 
     public void deleteBookNote(String userId, String noteId) {

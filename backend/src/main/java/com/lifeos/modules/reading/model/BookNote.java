@@ -30,6 +30,12 @@ public class BookNote {
     @Column(columnDefinition = "TEXT", nullable = false)
     private String note;
 
+    @Column(name = "note_type", length = 20)
+    private String noteType;
+
+    @Column(name = "page_number")
+    private Integer pageNumber;
+
     @CreationTimestamp
     @Column(updatable = false)
     private LocalDateTime createdAt;

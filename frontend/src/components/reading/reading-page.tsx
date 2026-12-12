@@ -1,25 +1,31 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowUpDown,
   BookOpen,
-  CheckCircle2,
   Bookmark,
-  PlusCircle,
-  Search,
-  Loader2,
-  X,
+  CheckCircle2,
+  Dices,
   Edit2,
-  Trash2,
-  Library,
+  Loader2,
+  PauseCircle,
+  Plus,
+  Search,
   Star,
+  Target,
+  Trash2,
+  Trophy,
+  X,
 } from "lucide-react";
 import { readingApi } from "@/lib/api";
 import { toast } from "sonner";
 import Link from "next/link";
 import { SmartBookCover } from "@/components/reading/smart-book-cover";
 import { ReadingStatsSection } from "@/components/reading/reading-stats-section";
+import { NextBookPickerModal } from "@/components/reading/next-book-picker-modal";
+import { AddBookModal } from "@/components/reading/add-book-modal";
 import {
   SurfacePanel,
   FilterPill,
@@ -30,108 +36,148 @@ interface Book {
   id: string;
   title: string;
   author: string;
-  coverUrl?: string | null;
+  coverUrl: string;
   totalPages: number;
   readPages: number;
   status: "READING" | "READ" | "WANT_TO_READ";
   genres?: string[];
   startedAt?: string;
   finishedAt?: string;
+  createdAt?: string;
   rating?: number;
   review?: string;
 }
 
 type ShelfFilter = "ALL" | "READING" | "WANT_TO_READ" | "READ";
+type SortOption = "recent" | "rating" | "title" | "shortest" | "longest";
 
 const ReadingSkeleton = () => (
-  <div className="bg-[#09090b] rounded-xl border border-white/[0.06] overflow-hidden animate-pulse flex flex-col">
-    <div className="h-44 w-full bg-white/[0.04]" />
-    <div className="p-4 flex flex-col gap-3">
-      <div className="h-4 w-3/4 bg-white/[0.04] rounded" />
-      <div className="h-1.5 w-full bg-white/[0.06] rounded-full" />
-      <div className="h-9 w-full bg-white/[0.04] rounded-xl" />
+  <div className="bg-[#09090b] rounded-2xl border border-white/[0.06] p-4 animate-pulse flex gap-4">
+    <div className="w-24 aspect-[2/3] bg-white/[0.05] rounded-xl shrink-0" />
+    <div className="flex-1 flex flex-col gap-3 py-1">
+      <div className="h-4 w-3/4 bg-white/[0.05] rounded" />
+      <div className="h-3 w-1/2 bg-white/[0.04] rounded" />
+      <div className="h-2 w-full bg-white/[0.06] rounded-full mt-auto" />
+      <div className="h-8 w-full bg-white/[0.04] rounded-xl" />
     </div>
   </div>
 );
 
 export function ReadingDashboard() {
   const queryClient = useQueryClient();
+  const currentYear = new Date().getFullYear();
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [shelfSearch, setShelfSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<ShelfFilter>("ALL");
+  const [sortBy, setSortBy] = useState<SortOption>("recent");
+
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
+  const [isEditingGoal, setIsEditingGoal] = useState(false);
+  const [goalInput, setGoalInput] = useState("");
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingType, setEditingType] = useState<"PROGRESS" | "TOTAL" | null>(
-    null,
-  );
-  const [inlineValue, setInlineValue] = useState<string>("");
+  const [editingType, setEditingType] = useState<"PROGRESS" | "TOTAL" | null>(null);
+  const [progressInputMode, setProgressInputMode] = useState<"page" | "delta">("page");
+  const [inlineValue, setInlineValue] = useState("");
 
-  useEffect(() => {
-    const handler = setTimeout(() => setDebouncedSearch(searchQuery), 450);
-    return () => clearTimeout(handler);
-  }, [searchQuery]);
+  const { data: rawLibrary = [], isLoading: loadingLibrary } = useQuery<Book[]>({
+    queryKey: ["reading-library"],
+    queryFn: readingApi.getLibrary,
+    staleTime: 1000 * 60 * 5,
+  });
 
-  const { data: rawLibrary = [], isLoading: loadingLibrary } = useQuery<Book[]>(
-    {
-      queryKey: ["reading-library"],
-      queryFn: readingApi.getLibrary,
-      staleTime: 1000 * 60 * 5,
-    },
-  );
+  const { data: goalData } = useQuery({
+    queryKey: ["reading-goal", currentYear],
+    queryFn: () => readingApi.getReadingGoal(currentYear),
+    staleTime: 1000 * 60 * 10,
+  });
 
   const library = Array.isArray(rawLibrary) ? rawLibrary : [];
 
-  const { data: rawSearchResults = [], isFetching: isSearching } = useQuery<
-    Book[]
-  >({
-    queryKey: ["reading-search", debouncedSearch],
-    queryFn: () => readingApi.searchBooks(debouncedSearch.trim()),
-    enabled: debouncedSearch.trim().length >= 3,
-  });
-
-  const searchResults = Array.isArray(rawSearchResults) ? rawSearchResults : [];
+  const invalidateAllReading = () => {
+    queryClient.invalidateQueries({ queryKey: ["reading-library"] });
+    queryClient.invalidateQueries({ queryKey: ["reading-pulse"] });
+    queryClient.invalidateQueries({ queryKey: ["reading-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["reading-recent-notes"] });
+  };
 
   const addBookMutation = useMutation({
-    mutationFn: readingApi.addBook,
-    onSuccess: () => {
-      toast.success("Livro adicionado à estante!");
-      queryClient.invalidateQueries({ queryKey: ["reading-library"] });
-      setSearchQuery("");
+    mutationFn: ({
+      book,
+      initialStatus,
+    }: {
+      book: any;
+      initialStatus: "WANT_TO_READ" | "READING";
+    }) =>
+      readingApi.addBook({
+        ...book,
+        status: initialStatus,
+      }),
+    onSuccess: (_, variables) => {
+      toast.success(
+        variables.initialStatus === "READING"
+          ? "Livro adicionado em Lendo Agora!"
+          : "Livro adicionado à fila de leitura!",
+      );
+      setIsAddModalOpen(false);
+      invalidateAllReading();
     },
-    onError: () => toast.error("Erro ao adicionar o livro."),
+    onError: () => toast.error("Erro ao adicionar livro à estante."),
   });
 
   const updateProgressMutation = useMutation({
     mutationFn: readingApi.updateProgress,
     onSuccess: () => {
       toast.success("Progresso atualizado!");
-      queryClient.invalidateQueries({ queryKey: ["reading-library"] });
-      cancelEdit();
+      setEditingId(null);
+      setEditingType(null);
+      setInlineValue("");
+      invalidateAllReading();
     },
-    onError: () => toast.error("Erro ao salvar as informações."),
+    onError: () => toast.error("Erro ao atualizar progresso."),
+  });
+
+  const updateStatusMutation = useMutation({
+    mutationFn: readingApi.updateStatus,
+    onSuccess: (_, variables) => {
+      if (variables.status === "READING") {
+        toast.success("Leitura iniciada! Boa leitura 📖");
+        setIsPickerOpen(false);
+      } else if (variables.status === "WANT_TO_READ") {
+        toast.info("Livro pausado e movido para a fila de leitura.");
+      } else {
+        toast.success("Livro marcado como finalizado!");
+      }
+      invalidateAllReading();
+    },
+    onError: () => toast.error("Erro ao atualizar status do livro."),
+  });
+
+  const updateGoalMutation = useMutation({
+    mutationFn: readingApi.updateReadingGoal,
+    onSuccess: () => {
+      toast.success("Meta anual atualizada!");
+      setIsEditingGoal(false);
+      queryClient.invalidateQueries({ queryKey: ["reading-goal", currentYear] });
+    },
+    onError: () => toast.error("Erro ao salvar meta anual."),
   });
 
   const deleteBookMutation = useMutation({
     mutationFn: readingApi.deleteBook,
     onSuccess: () => {
-      toast.success("Livro removido da estante!");
-      queryClient.invalidateQueries({ queryKey: ["reading-library"] });
+      toast.success("Livro removido da estante.");
+      invalidateAllReading();
     },
-    onError: () => toast.error("Erro ao remover o livro."),
+    onError: () => toast.error("Erro ao remover livro."),
   });
-
-  const startReadingInstant = (book: Book) => {
-    updateProgressMutation.mutate({
-      id: book.id,
-      pagesRead: 1,
-      totalPages: book.totalPages,
-    });
-  };
 
   const startEditingProgress = (book: Book) => {
     setEditingId(book.id);
     setEditingType("PROGRESS");
+    setProgressInputMode("page");
     setInlineValue(String(book.readPages ?? 0));
   };
 
@@ -147,6 +193,17 @@ export function ReadingDashboard() {
     setInlineValue("");
   };
 
+  const handleQuickAddPages = (book: Book, delta: number) => {
+    const current = book.readPages ?? 0;
+    const total = book.totalPages ?? 0;
+    const nextPages = total > 0 ? Math.min(total, current + delta) : current + delta;
+    updateProgressMutation.mutate({
+      id: book.id,
+      pagesRead: nextPages,
+      totalPages: total,
+    });
+  };
+
   const saveInlineEdit = (book: Book) => {
     const val = parseInt(inlineValue, 10) || 0;
     if (val < 0) {
@@ -155,7 +212,11 @@ export function ReadingDashboard() {
     }
 
     if (editingType === "PROGRESS") {
-      if (book.totalPages > 0 && val > book.totalPages) {
+      const current = book.readPages ?? 0;
+      const targetPages =
+        progressInputMode === "delta" ? current + val : val;
+
+      if (book.totalPages > 0 && targetPages > book.totalPages) {
         toast.error(
           `A página lida não pode ser maior que o total (${book.totalPages}).`,
         );
@@ -163,7 +224,7 @@ export function ReadingDashboard() {
       }
       updateProgressMutation.mutate({
         id: book.id,
-        pagesRead: val,
+        pagesRead: targetPages,
         totalPages: book.totalPages,
       });
     } else if (editingType === "TOTAL") {
@@ -181,184 +242,307 @@ export function ReadingDashboard() {
     }
   };
 
-  const markAsRead = (book: Book) => {
-    updateProgressMutation.mutate({
-      id: book.id,
-      pagesRead: book.totalPages,
-      totalPages: book.totalPages,
-    });
-  };
-
   const handleDelete = (id: string, e?: React.MouseEvent) => {
     e?.preventDefault();
     e?.stopPropagation();
-    if (confirm("Deseja mesmo remover da sua estante?")) {
+    if (confirm("Deseja mesmo remover este livro da sua estante?")) {
       deleteBookMutation.mutate(id);
     }
   };
 
-  const currentlyReading = library.filter((b) => b.status === "READING");
-  const wantToRead = library.filter((b) => b.status === "WANT_TO_READ");
-  const read = library.filter((b) => b.status === "READ");
+  const sortBooks = (list: Book[]) => {
+    const copy = [...list];
+    switch (sortBy) {
+      case "rating":
+        return copy.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+      case "title":
+        return copy.sort((a, b) => (a.title ?? "").localeCompare(b.title ?? "", "pt-BR"));
+      case "shortest":
+        return copy.sort((a, b) => (a.totalPages || 99999) - (b.totalPages || 99999));
+      case "longest":
+        return copy.sort((a, b) => (b.totalPages || 0) - (a.totalPages || 0));
+      default:
+        return copy.sort((a, b) => {
+          const dateA = a.finishedAt || a.startedAt || a.createdAt || "";
+          const dateB = b.finishedAt || b.startedAt || b.createdAt || "";
+          return dateB.localeCompare(dateA);
+        });
+    }
+  };
 
-  const isShowingSearch = searchQuery.trim().length > 0;
+  const filteredLibrary = useMemo(() => {
+    const q = shelfSearch.trim().toLowerCase();
+    const base = q
+      ? library.filter(
+          (b) =>
+            (b.title ?? "").toLowerCase().includes(q) ||
+            (b.author ?? "").toLowerCase().includes(q),
+        )
+      : library;
+    return sortBooks(base);
+  }, [library, shelfSearch, sortBy]);
+
+  const currentlyReading = filteredLibrary.filter((b) => b.status === "READING");
+  const wantToRead = filteredLibrary.filter((b) => b.status === "WANT_TO_READ");
+  const read = filteredLibrary.filter((b) => b.status === "READ");
+  const allWantToRead = library.filter((b) => b.status === "WANT_TO_READ");
+
+  // Meta anual
+  const booksReadThisYear = useMemo(() => {
+    return library.filter((b) => {
+      if (b.status !== "READ") return false;
+      const dateStr = b.finishedAt || b.startedAt || b.createdAt;
+      if (!dateStr) return false;
+      return new Date(dateStr).getFullYear() === currentYear;
+    }).length;
+  }, [library, currentYear]);
+
+  const targetBooks = goalData?.targetBooks ?? 12;
+  const goalPercent = Math.min(
+    100,
+    Math.round((booksReadThisYear / Math.max(1, targetBooks)) * 100),
+  );
+  const remainingForGoal = Math.max(0, targetBooks - booksReadThisYear);
 
   const renderReadingCard = (book: Book) => {
     const total = book.totalPages ?? 0;
     const current = book.readPages ?? 0;
+    const remaining = Math.max(0, total - current);
     const progressPercent =
       total > 0 ? Math.min(100, Math.max(0, Math.round((current / total) * 100))) : 0;
-    const isEditingProgress =
-      editingId === book.id && editingType === "PROGRESS";
+    const isEditingProgress = editingId === book.id && editingType === "PROGRESS";
     const isEditingTotal = editingId === book.id && editingType === "TOTAL";
 
     return (
       <div
         key={book.id}
-        className="relative bg-[#09090b] rounded-xl border border-white/[0.06] hover:border-white/[0.12] overflow-hidden group transition-colors flex flex-col"
+        className="relative rounded-2xl bg-[#0b0b0e] border border-white/[0.07] hover:border-emerald-500/30 overflow-hidden transition-all group"
       >
-        <button
-          type="button"
-          onClick={(e) => handleDelete(book.id, e)}
-          aria-label={`Remover ${book.title}`}
-          className="absolute top-3 right-3 z-20 p-2 bg-[#111113]/90 text-zinc-400 hover:text-red-400 hover:bg-red-500/15 rounded-lg border border-white/[0.08] opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-
-        <Link
-          href={`/reading/${book.id}`}
-          className="relative h-44 sm:h-56 w-full bg-zinc-900 shrink-0 block group/link"
-        >
-          <SmartBookCover
-            url={book.coverUrl}
-            title={book.title}
-            className="w-full h-full object-cover opacity-80 lg:group-hover/link:opacity-95 transition-opacity object-top"
+        {/* Ambient blurred cover glow */}
+        {book.coverUrl && (
+          <div
+            className="absolute inset-0 bg-cover bg-center scale-125 blur-2xl opacity-[0.09] pointer-events-none"
+            style={{ backgroundImage: `url(${book.coverUrl})` }}
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#09090b] via-[#09090b]/55 to-transparent" />
-          <div className="absolute bottom-3 left-4 right-4 pointer-events-none">
-            <h3 className="font-semibold text-base sm:text-lg leading-snug text-white mb-0.5 line-clamp-2">
-              {book.title}
-            </h3>
-            <p className="text-zinc-400 font-medium text-xs truncate">
-              {book.author || "Autor desconhecido"}
-            </p>
-          </div>
-        </Link>
+        )}
 
-        <div className="p-4 flex flex-col gap-3 flex-grow">
-          <div className="flex justify-between items-center text-xs">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              Progresso ({progressPercent}%)
-            </span>
-            <div className="flex items-center gap-1.5">
-              {isEditingProgress ? (
-                <input
-                  type="number"
-                  min="0"
-                  max={total || undefined}
-                  value={inlineValue}
-                  onChange={(e) => setInlineValue(e.target.value)}
-                  className="w-16 bg-[#111113] border border-white/[0.12] rounded-lg px-2 py-1 text-xs font-mono font-semibold text-white text-center focus:outline-none focus:border-white/30"
-                  autoFocus
-                  onKeyDown={(e) => e.key === "Enter" && saveInlineEdit(book)}
-                />
-              ) : (
-                <span className="font-mono font-semibold text-white tabular-nums">
-                  {current}
-                </span>
-              )}
-              <span className="text-zinc-600 font-mono">/</span>
-              {isEditingTotal ? (
-                <div className="flex items-center gap-1">
+        <div className="relative p-4 flex flex-col sm:flex-row gap-4">
+          {/* Full Uncropped Book Cover */}
+          <Link
+            href={`/reading/${book.id}`}
+            className="w-24 sm:w-28 aspect-[2/3] rounded-xl overflow-hidden bg-zinc-900 border border-white/[0.1] shadow-xl shrink-0 mx-auto sm:mx-0 block hover:scale-[1.02] transition-transform"
+          >
+            <SmartBookCover
+              url={book.coverUrl}
+              title={book.title}
+              className="w-full h-full object-cover"
+            />
+          </Link>
+
+          {/* Info & Controls */}
+          <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+            <div>
+              <div className="flex items-start justify-between gap-2">
+                <Link href={`/reading/${book.id}`} className="min-w-0 flex-1 group/title">
+                  <h3 className="font-bold text-base leading-snug text-white group-hover/title:text-emerald-300 transition-colors line-clamp-2">
+                    {book.title}
+                  </h3>
+                  <p className="text-xs text-zinc-400 truncate mt-0.5">
+                    {book.author || "Autor desconhecido"}
+                  </p>
+                </Link>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateStatusMutation.mutate({
+                        bookId: book.id,
+                        status: "WANT_TO_READ",
+                      })
+                    }
+                    title="Pausar e voltar para a fila"
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-amber-300 hover:bg-amber-500/10 transition-colors cursor-pointer"
+                  >
+                    <PauseCircle className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => handleDelete(book.id, e)}
+                    title="Remover da estante"
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Progress numbers + bar */}
+              <div className="mt-3 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-emerald-400 tabular-nums">
+                    {progressPercent}%
+                    {remaining > 0 && (
+                      <span className="text-zinc-500 font-normal ml-1.5">
+                        ({remaining} págs restantes)
+                      </span>
+                    )}
+                  </span>
+
+                  <div className="flex items-center gap-1">
+                    <span className="font-mono font-semibold text-white tabular-nums">
+                      {current}
+                    </span>
+                    <span className="text-zinc-600 font-mono">/</span>
+                    {isEditingTotal ? (
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={current}
+                          value={inlineValue}
+                          onChange={(e) => setInlineValue(e.target.value)}
+                          className="w-16 bg-zinc-950 border border-white/[0.15] rounded-lg px-1.5 py-0.5 text-xs font-mono text-zinc-200 text-center focus:outline-none focus:border-emerald-500/50"
+                          autoFocus
+                          onKeyDown={(e) => e.key === "Enter" && saveInlineEdit(book)}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => saveInlineEdit(book)}
+                          className="text-emerald-400 p-0.5 cursor-pointer"
+                          aria-label="Salvar total"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelEdit}
+                          className="text-zinc-500 p-0.5 cursor-pointer"
+                          aria-label="Cancelar"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => startEditingTotal(book)}
+                        className="inline-flex items-center gap-1 font-mono text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                        title="Clique para editar o total de páginas"
+                      >
+                        <span className="tabular-nums">{total}</span>
+                        <Edit2 className="w-2.5 h-2.5 opacity-60" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="w-full h-2 bg-white/[0.06] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full transition-all duration-500"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Progress Controls */}
+            {isEditingProgress ? (
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center gap-1 bg-zinc-950/90 p-0.5 rounded-xl border border-white/[0.07]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProgressInputMode("page");
+                      setInlineValue(String(book.readPages ?? 0));
+                    }}
+                    className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                      progressInputMode === "page"
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    Estou na pág.
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProgressInputMode("delta");
+                      setInlineValue("");
+                    }}
+                    className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                      progressInputMode === "delta"
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    + Págs lidas hoje
+                  </button>
+                </div>
+
+                <div className="flex gap-2">
                   <input
                     type="number"
-                    min={current}
+                    min="0"
+                    max={progressInputMode === "page" && total > 0 ? total : undefined}
+                    placeholder={
+                      progressInputMode === "delta" ? "Ex: 25" : String(current)
+                    }
                     value={inlineValue}
                     onChange={(e) => setInlineValue(e.target.value)}
-                    className="w-16 bg-[#111113] border border-white/[0.12] rounded-lg px-2 py-1 text-xs font-mono text-zinc-200 text-center focus:outline-none focus:border-white/30"
+                    className="w-24 bg-zinc-950 border border-white/[0.12] rounded-xl px-3 py-1.5 text-xs font-mono font-semibold text-white text-center focus:outline-none focus:border-emerald-500/60"
                     autoFocus
                     onKeyDown={(e) => e.key === "Enter" && saveInlineEdit(book)}
                   />
                   <button
                     type="button"
                     onClick={() => saveInlineEdit(book)}
-                    className="text-emerald-400 p-1"
-                    aria-label="Salvar total"
+                    disabled={updateProgressMutation.isPending}
+                    className="flex-1 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {updateProgressMutation.isPending ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Salvar
+                      </>
+                    )}
                   </button>
                   <button
                     type="button"
                     onClick={cancelEdit}
-                    className="text-zinc-500 p-1"
+                    className="px-2.5 py-1.5 bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 rounded-xl transition-colors cursor-pointer"
                     aria-label="Cancelar"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              ) : (
-                <div className="flex items-center gap-1">
-                  <span className="font-mono text-zinc-400 tabular-nums">
-                    {total}
-                  </span>
-                  {!isEditingProgress && (
-                    <button
-                      type="button"
-                      onClick={() => startEditingTotal(book)}
-                      className="text-zinc-500 hover:text-zinc-200 p-1 rounded transition-colors"
-                      title="Editar total de páginas"
-                    >
-                      <Edit2 className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="w-full h-1.5 bg-white/[0.06] rounded-full overflow-hidden">
-            <div
-              className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-
-          <div className="mt-auto pt-1">
-            {isEditingProgress ? (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => saveInlineEdit(book)}
-                  disabled={updateProgressMutation.isPending}
-                  className="flex-1 py-2 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
-                >
-                  {updateProgressMutation.isPending ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Salvar
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={cancelEdit}
-                  className="px-3 py-2 bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 rounded-xl transition-colors"
-                  aria-label="Cancelar edição"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => startEditingProgress(book)}
-                disabled={isEditingTotal}
-                className="w-full py-2 bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 text-xs font-medium rounded-xl flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
-              >
-                <Edit2 className="w-3.5 h-3.5" /> Atualizar Leitura
-              </button>
+              <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+                <div className="flex items-center gap-1.5">
+                  {[10, 20, 30].map((delta) => (
+                    <button
+                      key={delta}
+                      type="button"
+                      disabled={updateProgressMutation.isPending}
+                      onClick={() => handleQuickAddPages(book, delta)}
+                      className="px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-300 text-[11px] font-mono font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                      title={`Somar +${delta} páginas lidas`}
+                    >
+                      +{delta}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => startEditingProgress(book)}
+                  disabled={isEditingTotal}
+                  className="px-3 py-1.5 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-zinc-200 text-xs font-medium rounded-xl inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  <Edit2 className="w-3.5 h-3.5" /> Atualizar
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -370,18 +554,18 @@ export function ReadingDashboard() {
     <Link
       key={book.id}
       href={`/reading/${book.id}`}
-      className="relative flex items-center gap-3.5 p-3 bg-[#09090b] border border-white/[0.06] hover:border-white/[0.12] hover:bg-white/[0.03] rounded-xl transition-colors group/fila"
+      className="relative flex items-center gap-3.5 p-3 bg-[#09090b] border border-white/[0.06] hover:border-white/[0.14] hover:bg-white/[0.02] rounded-2xl transition-all group/fila"
     >
       <button
         type="button"
         onClick={(e) => handleDelete(book.id, e)}
         aria-label={`Remover ${book.title}`}
-        className="absolute top-2.5 right-2.5 z-20 p-1.5 bg-[#111113] text-zinc-500 hover:text-red-400 hover:bg-red-500/15 rounded-lg border border-white/[0.06] opacity-100 lg:opacity-0 lg:group-hover/fila:opacity-100 transition-opacity"
+        className="absolute top-2.5 right-2.5 z-20 p-1.5 bg-[#111113] text-zinc-500 hover:text-red-400 hover:bg-red-500/15 rounded-lg border border-white/[0.06] opacity-100 lg:opacity-0 lg:group-hover/fila:opacity-100 transition-opacity cursor-pointer"
       >
         <Trash2 className="w-3.5 h-3.5" />
       </button>
 
-      <div className="w-11 h-16 bg-zinc-900 rounded-lg overflow-hidden shrink-0 border border-white/[0.08]">
+      <div className="w-12 h-[72px] bg-zinc-900 rounded-xl overflow-hidden shrink-0 border border-white/[0.08]">
         <SmartBookCover
           url={book.coverUrl}
           title={book.title}
@@ -395,6 +579,7 @@ export function ReadingDashboard() {
         </h3>
         <p className="text-xs text-zinc-500 truncate mb-2">
           {book.author || "Autor desconhecido"}
+          {book.totalPages > 0 ? ` • ${book.totalPages} págs` : ""}
         </p>
         <div className="flex items-center gap-2 flex-wrap">
           <button
@@ -402,21 +587,21 @@ export function ReadingDashboard() {
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              startReadingInstant(book);
+              updateStatusMutation.mutate({ bookId: book.id, status: "READING" });
             }}
-            className="text-[11px] font-medium text-zinc-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] px-2.5 py-1 rounded-lg inline-flex items-center gap-1 transition-colors"
+            className="text-[11px] font-medium text-zinc-200 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] px-2.5 py-1 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer"
           >
-            <BookOpen className="w-3 h-3" /> Iniciar
+            <BookOpen className="w-3 h-3 text-emerald-400" /> Iniciar
           </button>
           <button
             type="button"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              markAsRead(book);
+              updateStatusMutation.mutate({ bookId: book.id, status: "READ" });
             }}
-            disabled={updateProgressMutation.isPending}
-            className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/20 px-2.5 py-1 rounded-lg inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+            disabled={updateStatusMutation.isPending}
+            className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/20 px-2.5 py-1 rounded-lg inline-flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
           >
             <CheckCircle2 className="w-3 h-3" /> Já Li
           </button>
@@ -425,259 +610,376 @@ export function ReadingDashboard() {
     </Link>
   );
 
-  const renderReadCard = (book: Book) => (
-    <Link
-      key={book.id}
-      href={`/reading/${book.id}`}
-      className="group/book relative aspect-[2/3] bg-[#09090b] rounded-xl border border-white/[0.06] hover:border-white/[0.16] overflow-hidden transition-colors block"
-    >
-      <SmartBookCover
-        url={book.coverUrl}
-        title={book.title}
-        className={`w-full h-full object-cover transition-opacity ${
-          book.rating ? "opacity-85 group-hover/book:opacity-40" : "opacity-60 group-hover/book:opacity-30"
-        }`}
-      />
+  const renderReadCard = (book: Book) => {
+    const finishedYear = book.finishedAt
+      ? new Date(book.finishedAt).getFullYear()
+      : null;
 
-      <div className="absolute inset-0 bg-black/0 lg:group-hover/book:bg-black/60 transition-colors flex flex-col items-center justify-center gap-2.5 opacity-0 lg:group-hover/book:opacity-100 p-2">
-        <span className="text-[11px] font-medium text-zinc-100 bg-white/[0.1] px-2.5 py-1 rounded-lg border border-white/[0.15]">
-          Abrir Diário
-        </span>
+    return (
+      <Link
+        key={book.id}
+        href={`/reading/${book.id}`}
+        className="group/book relative aspect-[2/3] bg-[#09090b] rounded-2xl border border-white/[0.07] hover:border-emerald-500/35 overflow-hidden transition-all block shadow-md"
+      >
+        <SmartBookCover
+          url={book.coverUrl}
+          title={book.title}
+          className="w-full h-full object-cover transition-transform duration-300 group-hover/book:scale-105"
+        />
+
+        {/* Subtle bottom gradient with title & year */}
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-2.5 pt-10">
+          <p className="text-xs font-semibold text-white line-clamp-2 leading-tight">
+            {book.title}
+          </p>
+          <div className="flex items-center justify-between gap-1 mt-1">
+            <span className="text-[10px] text-zinc-400 truncate">
+              {book.author || ""}
+            </span>
+            {finishedYear && (
+              <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                {finishedYear}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Top-right rating badge */}
+        <div
+          className={`absolute top-2 right-2 px-1.5 h-5 rounded-md flex items-center justify-center border text-[10px] font-semibold backdrop-blur-md ${
+            book.rating
+              ? "bg-zinc-950/85 border-amber-500/35 text-amber-300"
+              : "bg-zinc-950/80 border-white/[0.1] text-emerald-400"
+          }`}
+        >
+          {book.rating ? (
+            <span className="flex items-center gap-0.5 tabular-nums">
+              {Number(book.rating).toFixed(1)}
+              <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+            </span>
+          ) : (
+            <CheckCircle2 className="w-3 h-3" />
+          )}
+        </div>
+
+        {/* Delete button on hover */}
         <button
           type="button"
           onClick={(e) => handleDelete(book.id, e)}
           aria-label={`Remover ${book.title}`}
-          className="p-2 bg-red-500/15 text-red-400 rounded-lg hover:bg-red-500/25 transition-colors"
+          className="absolute top-2 left-2 p-1.5 bg-zinc-950/85 text-zinc-400 hover:text-red-400 rounded-lg border border-white/[0.1] opacity-100 lg:opacity-0 lg:group-hover/book:opacity-100 transition-opacity cursor-pointer"
         >
-          <Trash2 className="w-3.5 h-3.5" />
+          <Trash2 className="w-3 h-3" />
         </button>
-      </div>
-
-      <div
-        className={`absolute top-2 right-2 px-1.5 h-5 rounded-md flex items-center justify-center border text-[10px] font-semibold ${
-          book.rating
-            ? "bg-zinc-900/90 border-amber-500/30 text-amber-400"
-            : "bg-zinc-900/90 border-white/[0.1] text-zinc-400"
-        }`}
-      >
-        {book.rating ? (
-          <span className="flex items-center gap-0.5 tabular-nums">
-            {book.rating}
-            <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-          </span>
-        ) : (
-          <CheckCircle2 className="w-3 h-3" />
-        )}
-      </div>
-    </Link>
-  );
+      </Link>
+    );
+  };
 
   return (
     <div className="w-full flex flex-col gap-6">
-      {/* Search + Shelf Filters */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="relative w-full md:max-w-md">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-          <input
-            type="text"
-            placeholder="Buscar novo livro, autor ou ISBN..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#111113] border border-white/[0.08] rounded-xl py-2.5 pl-10 pr-10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              aria-label="Limpar busca"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors p-1"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+      {/* Top Bento Strip: Annual Reading Challenge + Quick Actions */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-8 rounded-2xl bg-gradient-to-br from-emerald-950/30 via-[#0e0e11] to-[#0b0b0e] border border-emerald-500/20 p-4 sm:p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
+                {goalPercent >= 100 ? (
+                  <Trophy className="w-5 h-5 text-amber-400" />
+                ) : (
+                  <Target className="w-5 h-5" />
+                )}
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-white">
+                    Meta de Leitura {currentYear}
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 tabular-nums">
+                    {goalPercent}%
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  {remainingForGoal === 0
+                    ? `Meta atingida! Você concluiu ${booksReadThisYear} livros em ${currentYear}.`
+                    : `${booksReadThisYear} de ${targetBooks} livros concluídos • faltam ${remainingForGoal}`}
+                </p>
+              </div>
+            </div>
+
+            {isEditingGoal ? (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={goalInput}
+                  onChange={(e) => setGoalInput(e.target.value)}
+                  className="w-16 bg-zinc-950 border border-white/[0.15] rounded-xl px-2 py-1 text-xs font-mono text-white text-center focus:outline-none focus:border-emerald-500/60"
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      const parsed = parseInt(goalInput, 10);
+                      if (parsed > 0) {
+                        updateGoalMutation.mutate({ year: currentYear, targetBooks: parsed });
+                      }
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const parsed = parseInt(goalInput, 10);
+                    if (parsed > 0) {
+                      updateGoalMutation.mutate({ year: currentYear, targetBooks: parsed });
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Salvar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingGoal(false)}
+                  className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setGoalInput(String(targetBooks));
+                  setIsEditingGoal(true);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] text-[11px] font-medium text-zinc-300 transition-colors cursor-pointer"
+              >
+                <Edit2 className="w-3 h-3" /> Ajustar meta
+              </button>
+            )}
+          </div>
+
+          <div className="w-full h-2 bg-white/[0.06] rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-emerald-600 via-emerald-400 to-teal-300 rounded-full transition-all duration-700"
+              style={{ width: `${goalPercent}%` }}
+            />
+          </div>
         </div>
 
-        {!isShowingSearch && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
-            <FilterPill
-              accent="emerald"
-              active={activeFilter === "ALL"}
-              onClick={() => setActiveFilter("ALL")}
-            >
-              Todos ({library.length})
-            </FilterPill>
-            <FilterPill
-              accent="emerald"
-              active={activeFilter === "READING"}
-              onClick={() => setActiveFilter("READING")}
-            >
-              Lendo ({currentlyReading.length})
-            </FilterPill>
-            <FilterPill
-              accent="emerald"
-              active={activeFilter === "WANT_TO_READ"}
-              onClick={() => setActiveFilter("WANT_TO_READ")}
-            >
-              Quero Ler ({wantToRead.length})
-            </FilterPill>
-            <FilterPill
-              accent="emerald"
-              active={activeFilter === "READ"}
-              onClick={() => setActiveFilter("READ")}
-            >
-              Lidos ({read.length})
-            </FilterPill>
-          </div>
-        )}
+        {/* Quick Actions Card */}
+        <div className="lg:col-span-4 rounded-2xl bg-[#0e0e11] border border-white/[0.07] p-4 flex flex-col justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Adicionar Livro à Estante
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsPickerOpen(true)}
+            disabled={allWantToRead.length === 0}
+            className="w-full py-2.5 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-zinc-100 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <Dices className="w-4 h-4 text-emerald-400" />
+            Escolher Próximo Livro
+            {allWantToRead.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-md bg-white/[0.08] text-[10px] font-mono text-zinc-300">
+                {allWantToRead.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
-      {isShowingSearch ? (
-        <SurfacePanel
-          title="Resultados da Busca"
-          icon={<Search className="w-4 h-4" />}
-        >
-          {isSearching ? (
-            <div className="flex justify-center py-16">
-              <Loader2 className="w-6 h-6 animate-spin text-zinc-400" />
-            </div>
-          ) : searchResults.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-              {searchResults.map((book) => (
-                <div
-                  key={book.id}
-                  className="group relative aspect-[2/3] bg-[#09090b] rounded-xl border border-white/[0.06] hover:border-white/[0.16] overflow-hidden transition-colors"
-                >
-                  <SmartBookCover
-                    url={book.coverUrl}
-                    title={book.title}
-                    className="w-full h-full object-cover opacity-80 group-hover:opacity-25 transition-opacity"
-                  />
-
-                  <div className="absolute inset-0 flex flex-col justify-between p-3 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity bg-black/70">
-                    <div>
-                      <h3 className="font-semibold text-xs sm:text-sm text-white line-clamp-3 leading-snug">
-                        {book.title}
-                      </h3>
-                      <p className="text-[11px] text-zinc-400 mt-1 line-clamp-1">
-                        {book.author || "Autor desconhecido"}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => addBookMutation.mutate(book)}
-                      disabled={addBookMutation.isPending}
-                      className="w-full py-2 bg-zinc-100 hover:bg-white text-zinc-950 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
-                    >
-                      {addBookMutation.isPending ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <>
-                          <PlusCircle className="w-3.5 h-3.5" /> Adicionar
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : debouncedSearch.trim().length >= 3 ? (
-            <EmptyState
-              icon={<Library className="w-6 h-6" />}
-              title="Nenhum livro encontrado"
-              description="Tente buscar por outro título, autor ou código ISBN."
+      {/* Filter & Sort Controls for YOUR Library */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+            <input
+              type="text"
+              placeholder="Filtrar minha estante..."
+              value={shelfSearch}
+              onChange={(e) => setShelfSearch(e.target.value)}
+              className="w-full bg-[#111113] border border-white/[0.08] focus:border-white/20 rounded-xl py-2 pl-10 pr-8 text-xs sm:text-sm text-white placeholder-zinc-500 focus:outline-none transition-colors"
             />
-          ) : (
-            <p className="text-xs text-zinc-500 text-center py-8">
-              Digite pelo menos 3 caracteres para pesquisar.
-            </p>
-          )}
-        </SurfacePanel>
-      ) : activeFilter === "ALL" ? (
-        <div className="w-full grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* Lendo Agora */}
+            {shelfSearch && (
+              <button
+                type="button"
+                onClick={() => setShelfSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
+                aria-label="Limpar filtro"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 bg-[#111113] border border-white/[0.08] rounded-xl px-3 py-1.5 self-start sm:self-auto">
+            <ArrowUpDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="bg-transparent text-xs text-zinc-200 focus:outline-none cursor-pointer"
+            >
+              <option value="recent" className="bg-zinc-950">Mais recentes</option>
+              <option value="rating" className="bg-zinc-950">Maior nota</option>
+              <option value="title" className="bg-zinc-950">Título (A–Z)</option>
+              <option value="shortest" className="bg-zinc-950">Menor tamanho</option>
+              <option value="longest" className="bg-zinc-950">Maior tamanho</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <FilterPill
+            accent="emerald"
+            active={activeFilter === "ALL"}
+            onClick={() => setActiveFilter("ALL")}
+          >
+            Todos ({filteredLibrary.length})
+          </FilterPill>
+          <FilterPill
+            accent="emerald"
+            active={activeFilter === "READING"}
+            onClick={() => setActiveFilter("READING")}
+          >
+            Lendo ({currentlyReading.length})
+          </FilterPill>
+          <FilterPill
+            accent="emerald"
+            active={activeFilter === "WANT_TO_READ"}
+            onClick={() => setActiveFilter("WANT_TO_READ")}
+          >
+            Quero Ler ({wantToRead.length})
+          </FilterPill>
+          <FilterPill
+            accent="emerald"
+            active={activeFilter === "READ"}
+            onClick={() => setActiveFilter("READ")}
+          >
+            Finalizados ({read.length})
+          </FilterPill>
+        </div>
+      </div>
+
+      {/* Shelves */}
+      {activeFilter === "ALL" ? (
+        <div className="space-y-6">
+          {/* Lendo Agora (Full-width Editorial Cards) */}
           <SurfacePanel
             accent="emerald"
             title="Lendo Agora"
             icon={<BookOpen className="w-4 h-4 text-emerald-400" />}
-            className="lg:col-span-1"
+            action={
+              <span className="text-xs font-mono text-zinc-500 tabular-nums">
+                {currentlyReading.length}
+              </span>
+            }
           >
-            <div className="flex flex-col gap-4">
-              {loadingLibrary ? (
+            {loadingLibrary ? (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <ReadingSkeleton />
-              ) : currentlyReading.length > 0 ? (
-                currentlyReading.map(renderReadingCard)
-              ) : (
-                <EmptyState
-                  icon={<BookOpen className="w-5 h-5" />}
-                  title="Nenhum livro aberto"
-                  description="Inicie um livro da sua fila ou busque um novo acima."
-                />
-              )}
-            </div>
+                <ReadingSkeleton />
+              </div>
+            ) : currentlyReading.length > 0 ? (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {currentlyReading.map(renderReadingCard)}
+              </div>
+            ) : (
+              <EmptyState
+                icon={<BookOpen className="w-5 h-5" />}
+                title="Nenhum livro em andamento"
+                description="Inicie um livro da sua fila, sorteie o próximo ou adicione um novo livro."
+              />
+            )}
           </SurfacePanel>
 
-          {/* Fila e Finalizados */}
-          <div className="lg:col-span-2 flex flex-col gap-6">
-            <SurfacePanel
-              title="Fila de Leitura"
-              icon={<Bookmark className="w-4 h-4" />}
-            >
-              {loadingLibrary ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {[1, 2].map((i) => (
-                    <div
-                      key={i}
-                      className="h-20 bg-white/[0.04] animate-pulse rounded-xl"
+          {/* Quero Ler + Finalizados */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-5">
+              <SurfacePanel
+                title="Fila de Leitura"
+                icon={<Bookmark className="w-4 h-4 text-zinc-400" />}
+                action={
+                  <div className="flex items-center gap-2">
+                    {allWantToRead.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setIsPickerOpen(true)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-[11px] font-medium text-emerald-300 transition-colors cursor-pointer"
+                      >
+                        <Dices className="w-3 h-3" /> Sortear
+                      </button>
+                    )}
+                    <span className="text-xs font-mono text-zinc-500 tabular-nums">
+                      {wantToRead.length}
+                    </span>
+                  </div>
+                }
+              >
+                <div className="flex flex-col gap-2.5 max-h-[520px] overflow-y-auto pr-1">
+                  {loadingLibrary ? (
+                    <ReadingSkeleton />
+                  ) : wantToRead.length > 0 ? (
+                    wantToRead.map(renderWantToReadCard)
+                  ) : (
+                    <EmptyState
+                      icon={<Bookmark className="w-5 h-5" />}
+                      title="Fila vazia"
+                      description="Adicione livros que você pretende ler em breve."
                     />
-                  ))}
+                  )}
                 </div>
-              ) : wantToRead.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {wantToRead.map(renderWantToReadCard)}
-                </div>
-              ) : (
-                <EmptyState
-                  icon={<Bookmark className="w-5 h-5" />}
-                  title="Fila vazia"
-                  description="Adicione livros que você planeja ler em breve."
-                />
-              )}
-            </SurfacePanel>
+              </SurfacePanel>
+            </div>
 
-            <SurfacePanel
-              title="Finalizados"
-              icon={<CheckCircle2 className="w-4 h-4" />}
-            >
-              {loadingLibrary ? (
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                  {[1, 2, 3, 4].map((i) => (
-                    <div
-                      key={i}
-                      className="aspect-[2/3] bg-white/[0.04] animate-pulse rounded-xl"
-                    />
-                  ))}
-                </div>
-              ) : read.length > 0 ? (
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                  {read.map(renderReadCard)}
-                </div>
-              ) : (
-                <EmptyState
-                  icon={<CheckCircle2 className="w-5 h-5" />}
-                  title="Nenhum livro finalizado"
-                  description="Seus livros concluídos aparecerão aqui."
-                />
-              )}
-            </SurfacePanel>
+            <div className="lg:col-span-7">
+              <SurfacePanel
+                title="Finalizados"
+                icon={<CheckCircle2 className="w-4 h-4 text-emerald-400" />}
+                action={
+                  <span className="text-xs font-mono text-zinc-500 tabular-nums">
+                    {read.length}
+                  </span>
+                }
+              >
+                {loadingLibrary ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                    {[1, 2, 3, 4].map((i) => (
+                      <div
+                        key={i}
+                        className="aspect-[2/3] bg-white/[0.04] animate-pulse rounded-2xl"
+                      />
+                    ))}
+                  </div>
+                ) : read.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
+                    {read.map(renderReadCard)}
+                  </div>
+                ) : (
+                  <EmptyState
+                    icon={<CheckCircle2 className="w-5 h-5" />}
+                    title="Nenhum livro finalizado"
+                    description="Quando concluir um livro, ele aparecerá aqui na sua coleção."
+                  />
+                )}
+              </SurfacePanel>
+            </div>
           </div>
         </div>
       ) : activeFilter === "READING" ? (
         <SurfacePanel
+          accent="emerald"
           title="Lendo Agora"
           icon={<BookOpen className="w-4 h-4 text-emerald-400" />}
         >
           {currentlyReading.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {currentlyReading.map(renderReadingCard)}
             </div>
           ) : (
@@ -689,8 +991,19 @@ export function ReadingDashboard() {
         </SurfacePanel>
       ) : activeFilter === "WANT_TO_READ" ? (
         <SurfacePanel
-          title="Quero Ler"
+          title="Fila de Leitura"
           icon={<Bookmark className="w-4 h-4" />}
+          action={
+            allWantToRead.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => setIsPickerOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/25 text-xs font-semibold text-emerald-300 transition-colors cursor-pointer"
+              >
+                <Dices className="w-3.5 h-3.5" /> Sortear próximo
+              </button>
+            ) : null
+          }
         >
           {wantToRead.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -699,17 +1012,17 @@ export function ReadingDashboard() {
           ) : (
             <EmptyState
               icon={<Bookmark className="w-5 h-5" />}
-              title="Sua fila de leitura está vazia"
+              title="Fila de leitura vazia"
             />
           )}
         </SurfacePanel>
       ) : (
         <SurfacePanel
           title="Finalizados"
-          icon={<CheckCircle2 className="w-4 h-4" />}
+          icon={<CheckCircle2 className="w-4 h-4 text-emerald-400" />}
         >
           {read.length > 0 ? (
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
               {read.map(renderReadCard)}
             </div>
           ) : (
@@ -721,7 +1034,27 @@ export function ReadingDashboard() {
         </SurfacePanel>
       )}
 
-      {!isShowingSearch && <ReadingStatsSection />}
+      <ReadingStatsSection />
+
+      {/* Modals */}
+      <NextBookPickerModal
+        isOpen={isPickerOpen}
+        onClose={() => setIsPickerOpen(false)}
+        wantToReadBooks={allWantToRead}
+        isStarting={updateStatusMutation.isPending}
+        onStartReading={(book) =>
+          updateStatusMutation.mutate({ bookId: book.id, status: "READING" })
+        }
+      />
+
+      <AddBookModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        isAdding={addBookMutation.isPending}
+        onAddBook={(book, initialStatus) =>
+          addBookMutation.mutate({ book, initialStatus })
+        }
+      />
     </div>
   );
 }

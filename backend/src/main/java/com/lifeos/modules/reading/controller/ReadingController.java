@@ -5,6 +5,7 @@ import com.lifeos.modules.reading.dto.BookDto;
 import com.lifeos.modules.reading.dto.BookNoteDto;
 import com.lifeos.modules.reading.dto.BookNoteRequest;
 import com.lifeos.modules.reading.dto.RateBookRequest;
+import com.lifeos.modules.reading.dto.ReadingGoalDto;
 import com.lifeos.modules.reading.dto.ReadingPulseDTO;
 import com.lifeos.modules.reading.dto.ReadingSummaryDTO;
 import com.lifeos.modules.reading.dto.RecentNoteDTO;
@@ -12,6 +13,7 @@ import com.lifeos.modules.reading.dto.UpdateCoverRequest;
 import com.lifeos.modules.reading.dto.UpdateAuthorRequest;
 import com.lifeos.modules.reading.dto.UpdateDailyPagesRequest;
 import com.lifeos.modules.reading.dto.UpdateProgressRequest;
+import com.lifeos.modules.reading.dto.UpdateStatusRequest;
 import com.lifeos.modules.reading.model.Book;
 import com.lifeos.modules.reading.service.ReadingService;
 import jakarta.validation.Valid;
@@ -73,6 +75,31 @@ public class ReadingController {
         readingService.updateProgress(UserContext.resolveUserId(userId), bookId, pagesRead, request.totalPages());
 
         return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/{bookId}/status")
+    public ResponseEntity<BookDto> updateBookStatus(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @PathVariable String bookId,
+            @RequestBody UpdateStatusRequest request) {
+
+        return ResponseEntity.ok(BookDto.from(
+                readingService.updateBookStatus(UserContext.resolveUserId(userId), bookId, request.status())));
+    }
+
+    @GetMapping("/goal")
+    public ResponseEntity<ReadingGoalDto> getReadingGoal(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestParam(required = false) Integer year) {
+        return ResponseEntity.ok(readingService.getReadingGoal(UserContext.resolveUserId(userId), year));
+    }
+
+    @PutMapping("/goal")
+    public ResponseEntity<ReadingGoalDto> upsertReadingGoal(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestBody ReadingGoalDto request) {
+        return ResponseEntity.ok(readingService.upsertReadingGoal(
+                UserContext.resolveUserId(userId), request.year(), request.targetBooks()));
     }
 
     @PatchMapping("/{bookId}/sessions/by-date")
@@ -139,7 +166,12 @@ public class ReadingController {
             @Valid @RequestBody BookNoteRequest payload) {
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(BookNoteDto.from(readingService.addBookNote(UserContext.resolveUserId(userId), bookId, payload.note())));
+                .body(BookNoteDto.from(readingService.addBookNote(
+                        UserContext.resolveUserId(userId),
+                        bookId,
+                        payload.note(),
+                        payload.noteType(),
+                        payload.pageNumber())));
     }
 
     @PutMapping("/books/{bookId}/notes/{noteId}")
@@ -149,7 +181,12 @@ public class ReadingController {
             @PathVariable String noteId,
             @Valid @RequestBody BookNoteRequest payload) {
 
-        return ResponseEntity.ok(BookNoteDto.from(readingService.updateBookNote(UserContext.resolveUserId(userId), noteId, payload.note())));
+        return ResponseEntity.ok(BookNoteDto.from(readingService.updateBookNote(
+                UserContext.resolveUserId(userId),
+                noteId,
+                payload.note(),
+                payload.noteType(),
+                payload.pageNumber())));
     }
 
     @PatchMapping("/books/{bookId}/cover")

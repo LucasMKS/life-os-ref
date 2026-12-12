@@ -191,6 +191,28 @@ export const readingApi = {
     );
     return response.data;
   },
+  updateStatus: async (payload: {
+    bookId: string;
+    status: "WANT_TO_READ" | "READING" | "READ";
+  }) => {
+    const response = await api.patch(`/reading/${payload.bookId}/status`, {
+      status: payload.status,
+    });
+    return response.data;
+  },
+  getReadingGoal: async (year?: number): Promise<{ year: number; targetBooks: number }> => {
+    const response = await api.get("/reading/goal", {
+      params: year ? { year } : undefined,
+    });
+    return response.data;
+  },
+  updateReadingGoal: async (payload: {
+    year: number;
+    targetBooks: number;
+  }): Promise<{ year: number; targetBooks: number }> => {
+    const response = await api.put("/reading/goal", payload);
+    return response.data;
+  },
   deleteBook: async (id: string) => {
     const response = await api.delete(`/reading/${id}`);
     return response.data;
@@ -210,9 +232,16 @@ export const readingApi = {
     const response = await api.get(`/reading/books/${id}`);
     return response.data;
   },
-  addBookNote: async (payload: { bookId: string; note: string }) => {
+  addBookNote: async (payload: {
+    bookId: string;
+    note: string;
+    noteType?: "NOTE" | "QUOTE";
+    pageNumber?: number | null;
+  }) => {
     const response = await api.post(`/reading/books/${payload.bookId}/notes`, {
       note: payload.note,
+      noteType: payload.noteType ?? "NOTE",
+      pageNumber: payload.pageNumber ?? null,
     });
     return response.data;
   },
@@ -220,11 +249,15 @@ export const readingApi = {
     bookId: string;
     noteId: string;
     note: string;
+    noteType?: "NOTE" | "QUOTE";
+    pageNumber?: number | null;
   }) => {
     const response = await api.put(
       `/reading/books/${payload.bookId}/notes/${payload.noteId}`,
       {
         note: payload.note,
+        noteType: payload.noteType,
+        pageNumber: payload.pageNumber,
       },
     );
     return response.data;
