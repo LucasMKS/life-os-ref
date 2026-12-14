@@ -1138,9 +1138,10 @@ public class ReleaseRadarService {
                                                     ))
                                     );
 
-                                    // Se a série está concluída e não está em rewatch, garante que todos os episódios lançados
-                                    // fiquem marcados como assistidos tanto em memória quanto persistidos no banco local.
-                                    if (isCompleted && !rewatching && !airedEpisodes.isEmpty()) {
+                                    // Se a série está concluída, não está em rewatch e ainda não possui histórico local de episódios,
+                                    // faz backfill inicial dos episódios já lançados. Se já houver histórico local, NÃO sobrescreve
+                                    // para que novos episódios/temporadas futuras apareçam normalmente em "Continuar Assistindo".
+                                    if (isCompleted && !rewatching && watchedMap.isEmpty() && !airedEpisodes.isEmpty()) {
                                         List<WatchedEpisode> toBackfill = new ArrayList<>();
                                         LocalDateTime now = LocalDateTime.now(SAO_PAULO_ZONE);
                                         for (EpisodeDTO ep : airedEpisodes) {
@@ -2014,11 +2015,20 @@ public class ReleaseRadarService {
                 evictRadarCache(userId);
             }
             case "SERIE_RATED" -> {
-                if (mediaId != null && event.rewatchCount() != null) {
-                    SeriePreference pref = seriePreferenceRepository.findByUserIdAndSerieId(userId, mediaId)
-                            .orElse(SeriePreference.builder().userId(userId).serieId(mediaId).build());
-                    pref.setRewatchCount(Math.max(0, event.rewatchCount()));
-                    seriePreferenceRepository.save(pref);
+                if (mediaId != null) {
+                    if (event.rewatchCount() != null) {
+                        SeriePreference pref = seriePreferenceRepository.findByUserIdAndSerieId(userId, mediaId)
+                                .orElse(SeriePreference.builder().userId(userId).serieId(mediaId).build());
+                        pref.setRewatchCount(Math.max(0, event.rewatchCount()));
+                        seriePreferenceRepository.save(pref);
+                    }
+                    userTrackedMediaRepository.findByUserIdAndTmdbId(userId, mediaId).ifPresent(media -> {
+                        if (!"COMPLETED".equalsIgnoreCase(media.getStatus())) {
+                            media.setStatus("COMPLETED");
+                            media.setUpdatedAt(LocalDateTime.now(SAO_PAULO_ZONE));
+                            userTrackedMediaRepository.save(media);
+                        }
+                    });
                 }
                 evictRadarCache(userId);
             }
@@ -2209,7 +2219,8 @@ public class ReleaseRadarService {
                             for (JsonNode node : list) {
                                 String id = node.path(idField).asText("");
                                 String addedAt = node.path("addedAt").asText("");
-                                if (!id.isBlank()) {
+                                String status = node.path("status").asText("");
+                                if (!id.isBlank() && !"COMPLETED".equalsIgnoreCase(status)) {
                                     items.add(Map.of("id", id, "addedAt", addedAt));
                                 }
                             }
