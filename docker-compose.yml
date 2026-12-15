@@ -79,8 +79,9 @@ services:
       - GOOGLE_BOOKS_API_KEY=${GOOGLE_BOOKS_API_KEY}
       - API_FOOTBALL_KEY=${API_FOOTBALL_KEY}
       - PANDASCORE_API_KEY=${PANDASCORE_API_KEY}
-      - LMSFAVORITE_URL=${LMSFAVORITE_URL:-http://lmsfavorite:8083}
-      - LMSRATING_URL=${LMSRATING_URL:-http://lmsrating:8082}
+      - INTERNAL_SYNC_KEY=${INTERNAL_SYNC_KEY:-${JWT_SECRET}}
+      - LMSFAVORITE_URL=${LMSFAVORITE_URL:-http://lms-filmes-backend:8080}
+      - LMSRATING_URL=${LMSRATING_URL:-http://lms-filmes-backend:8080}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000,https://lifeos.lucasmks.com.br}
       - TWITCH_AUTOMATOR_URL=${TWITCH_AUTOMATOR_URL:-http://twitchautomator:8080}
       - JAVA_TOOL_OPTIONS=-Xmx512m

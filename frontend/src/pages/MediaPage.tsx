@@ -28,6 +28,10 @@ export default function MediaPage() {
         queryClient.invalidateQueries({ queryKey: ["media-recent-watchlist-preview"] }),
       ]);
 
+      if (!res?.synced) {
+        toast.warning("Sincronização incompleta. Confira a conexão com o LMS Filmes e tente de novo.");
+        return;
+      }
       const added = res?.addedEpisodes ?? 0;
       const removed = res?.removedEpisodes ?? 0;
       const ghosts = res?.removedGhosts ?? 0;

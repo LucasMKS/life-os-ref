@@ -129,12 +129,12 @@ public class WebClientConfig {
 
     // --- Ecosystem Integrations ---
     @Bean
-    public WebClient lmsFavoriteWebClient(@Value("${app.lmsfavorite-url:http://lmsfavorite:8083}") String baseUrl) {
+    public WebClient lmsFavoriteWebClient(@Value("${app.lmsfavorite-url:http://lms-filmes-backend:8080}") String baseUrl) {
         return timeoutBuilder().baseUrl(baseUrl).build();
     }
 
     @Bean
-    public WebClient lmsRatingWebClient(@Value("${app.lmsrating-url:http://lmsrating:8082}") String baseUrl) {
+    public WebClient lmsRatingWebClient(@Value("${app.lmsrating-url:http://lms-filmes-backend:8080}") String baseUrl) {
         return timeoutBuilder().baseUrl(baseUrl).build();
     }
 }

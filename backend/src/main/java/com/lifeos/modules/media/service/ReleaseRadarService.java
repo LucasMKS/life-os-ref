@@ -194,94 +194,55 @@ public class ReleaseRadarService {
         }
     }
 
-    private Mono<List<String>> fetchWatchlistIds(String path, String idField, String authHeader) {
-        Mono<List<String>> mono = lmsFavoriteWebClient.get()
-                .uri(uriBuilder -> uriBuilder.path(path).build())
+    private Mono<Map<String, String>> fetchWatchlist(String path, String field, String authHeader) {
+        return lmsFavoriteWebClient.get().uri(path)
                 .header(HttpHeaders.AUTHORIZATION, authHeader)
-                .retrieve()
-                .bodyToMono(String.class)
-                .map(body -> {
-                    try {
-                        JsonNode list = objectMapper.readTree(body);
-                        List<String> ids = new ArrayList<>();
-                        for (JsonNode node : list) {
-                            String id = node.path(idField).asText();
-                            if (id != null && !id.isEmpty()) ids.add(id);
-                        }
-                        return ids;
-                    } catch (Exception e) {
-                        log.error("Erro ao parsear watchlist {}", path, e);
-                        return List.<String>of();
-                    }
-                });
+                .retrieve().bodyToMono(JsonNode.class)
+                .map(rows -> LmsSnapshot.watchlist(rows, field))
+                .switchIfEmpty(Mono.error(new IllegalStateException("Resposta vazia do LMS")))
+                .timeout(Duration.ofSeconds(8));
+    }
 
-        return mono.onErrorResume(e -> { 
-            log.warn("Aviso ao buscar watchlist ids ({}): {}", path, e.getMessage()); 
-            return Mono.just(List.of()); 
-        });
+    private Mono<List<String>> fetchWatchlistIds(String path, String field, String authHeader) {
+        // Uma falha cancela a reconciliação para não excluir registros locais.
+        return fetchWatchlist(path, field, authHeader).map(items -> List.copyOf(items.keySet()));
     }
 
     private Mono<Map<String, String>> fetchWatchlistSeriesWithStatus(String authHeader) {
-        Mono<Map<String, String>> mono = lmsFavoriteWebClient.get()
-                .uri(uriBuilder -> uriBuilder.path("/watchlist/series").build())
-                .header(HttpHeaders.AUTHORIZATION, authHeader)
-                .retrieve()
-                .bodyToMono(String.class)
-                .map(body -> {
-                    try {
-                        JsonNode list = objectMapper.readTree(body);
-                        Map<String, String> result = new java.util.HashMap<>();
-                        for (JsonNode node : list) {
-                            String id = node.path("serieId").asText();
-                            String status = node.path("status").asText();
-                            if (id != null && !id.isEmpty()) {
-                                result.put(id, status != null ? status : "PLAN_TO_WATCH");
-                            }
-                        }
-                        return result;
-                    } catch (Exception e) {
-                        log.error("Erro ao parsear watchlist series", e);
-                        return java.util.Map.<String, String>of();
-                    }
+        return fetchWatchlist("/watchlist/series", "serieId", authHeader)
+                .onErrorResume(error -> {
+                    log.warn("Lista de séries indisponível. Mantendo dados locais: {}", error.getMessage());
+                    return Mono.empty();
                 });
-
-        return mono.onErrorResume(e -> { 
-            log.warn("Aviso ao buscar watchlist series: {}", e.getMessage()); 
-            return Mono.just(java.util.Map.of()); 
-        });
     }
 
-    private Mono<List<WatchedEpisode>> fetchRemoteWatchedEpisodesForSerie(String serieId, String userId, String authHeader) {
-        if (authHeader == null || authHeader.isBlank()) {
-            return Mono.just(List.of());
-        }
-        return lmsFavoriteWebClient.get()
-                .uri("/watched/episodes/serie/" + serieId)
-                .header(HttpHeaders.AUTHORIZATION, authHeader)
-                .retrieve()
-                .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
-                .map(list -> {
-                    List<WatchedEpisode> result = new ArrayList<>();
-                    LocalDateTime now = LocalDateTime.now(SAO_PAULO_ZONE);
-                    for (Map<String, Object> map : list) {
-                        Integer season = map.get("seasonNumber") != null ? ((Number) map.get("seasonNumber")).intValue() : null;
-                        Integer ep = map.get("episodeNumber") != null ? ((Number) map.get("episodeNumber")).intValue() : null;
-                        if (season != null && ep != null) {
-                            result.add(WatchedEpisode.builder()
-                                    .userId(userId)
-                                    .serieId(serieId)
-                                    .seasonNumber(season)
-                                    .episodeNumber(ep)
-                                    .watchedAt(now)
-                                    .build());
-                        }
-                    }
-                    return result;
-                })
-                .onErrorResume(e -> {
-                    log.debug("Aviso ao buscar episódios da série {} no LMS Filmes: {}", serieId, e.getMessage());
-                    return Mono.just(List.of());
-                });
+    // Chaves ausentes significam consulta indisponível, listas vazias são respostas válidas.
+    private Map<String, List<WatchedEpisode>> fetchProgress(List<String> ids, String userId, String authHeader) {
+        if (ids.isEmpty() || authHeader == null || authHeader.isBlank()) return Map.of();
+        LocalDateTime now = LocalDateTime.now(SAO_PAULO_ZONE);
+        return Flux.fromIterable(ids).buffer(25)
+                .flatMap(batch -> lmsFavoriteWebClient.post().uri("/watched/episodes/progress")
+                        .header(HttpHeaders.AUTHORIZATION, authHeader)
+                        .bodyValue(batch).retrieve().bodyToMono(JsonNode.class)
+                        .timeout(Duration.ofSeconds(8))
+                        .flatMapMany(body -> Flux.fromIterable(batch).map(id ->
+                                Map.entry(id, LmsSnapshot.progress(body.get(id), userId, id, now))))
+                        .onErrorResume(org.springframework.web.reactive.function.client.WebClientResponseException.class, ex -> {
+                            int code = ex.getStatusCode().value();
+                            if (code != 404 && code != 405) return Flux.error(ex);
+                            // Compatibilidade durante a publicação gradual do LMS.
+                            return Flux.fromIterable(batch).flatMap(id -> lmsFavoriteWebClient.get()
+                                    .uri("/watched/episodes/serie/{id}", id)
+                                    .header(HttpHeaders.AUTHORIZATION, authHeader)
+                                    .retrieve().bodyToMono(JsonNode.class).timeout(Duration.ofSeconds(6))
+                                    .map(rows -> Map.entry(id, LmsSnapshot.progress(rows, userId, id, now)))
+                                    .onErrorResume(err -> Mono.empty()), 3);
+                        })
+                        .onErrorResume(err -> {
+                            log.warn("Lote de progresso indisponível. Histórico local preservado: {}", err.getMessage());
+                            return Flux.empty();
+                        }), 2)
+                .collectMap(Map.Entry::getKey, Map.Entry::getValue).block();
     }
 
     public List<WeeklyCalendarDayDTO> getWeeklyCalendar(String userId, String authHeader) {
@@ -859,34 +820,19 @@ public class ReleaseRadarService {
 
         try {
             Map<String, String> fetchedSeriesStatus = fetchWatchlistSeriesWithStatus(authHeader).block();
-            boolean remoteResponded = fetchedSeriesStatus != null && !fetchedSeriesStatus.isEmpty();
-            Map<String, String> seriesWithStatus = new HashMap<>(fetchedSeriesStatus != null ? fetchedSeriesStatus : Map.of());
-
-            // Merge com mídias rastreadas no banco local (UserTrackedMedia):
-            // - Mantém séries COMPLETED (que saem da watchlist remota ao serem avaliadas);
-            // - Remove séries "fantasma" que foram removidas da watchlist no LMS Filmes (não-concluídas).
-            List<UserTrackedMedia> localTracked = userTrackedMediaRepository.findByUserId(userId);
-            List<UserTrackedMedia> ghostTracked = new ArrayList<>();
-            for (UserTrackedMedia m : localTracked) {
-                if ("SERIES".equalsIgnoreCase(m.getMediaType()) && m.getTmdbId() != null) {
-                    String existing = seriesWithStatus.get(m.getTmdbId());
-                    if (existing == null) {
-                        if ("COMPLETED".equalsIgnoreCase(m.getStatus())) {
-                            seriesWithStatus.put(m.getTmdbId(), "COMPLETED");
-                        } else if (!remoteResponded) {
-                            // Fallback offline se o LMS Filmes não respondeu
-                            seriesWithStatus.put(m.getTmdbId(), m.getStatus() != null ? m.getStatus() : "PLAN_TO_WATCH");
-                        } else {
-                            ghostTracked.add(m);
-                        }
-                    } else if ("COMPLETED".equalsIgnoreCase(m.getStatus()) && !"COMPLETED".equalsIgnoreCase(existing)) {
-                        seriesWithStatus.put(m.getTmdbId(), "COMPLETED");
+            Map<String, String> seriesWithStatus = new HashMap<>();
+            List<UserTrackedMedia> localTracked = userTrackedMediaRepository.findByUserIdAndMediaType(userId, "SERIES");
+            if (fetchedSeriesStatus == null) {
+                for (UserTrackedMedia item : localTracked) {
+                    if (item.getTmdbId() != null && !"DROPPED".equals(item.getStatus())) {
+                        seriesWithStatus.put(item.getTmdbId(), item.getStatus());
                     }
                 }
-            }
-            if (!ghostTracked.isEmpty()) {
-                userTrackedMediaRepository.deleteAll(ghostTracked);
-                log.info("Removidas {} séries fantasma da tabela local para usuário {}", ghostTracked.size(), userId);
+            } else {
+                seriesWithStatus.putAll(fetchedSeriesStatus);
+                List<UserTrackedMedia> removed = localTracked.stream()
+                        .filter(item -> !seriesWithStatus.containsKey(item.getTmdbId())).toList();
+                if (!removed.isEmpty()) userTrackedMediaRepository.deleteAll(removed);
             }
 
             if (seriesWithStatus.isEmpty()) {
@@ -918,26 +864,21 @@ public class ReleaseRadarService {
             List<WatchedEpisode> localWatched = watchedEpisodeRepository.findByUserIdAndSerieIdIn(userId, seriesWithStatus.keySet());
             List<WatchedEpisode> allWatched = new ArrayList<>(localWatched);
 
-            // Se alguma série não possui episódios assistidos localmente, não está marcada como COMPLETED,
-            // e NÃO está em rewatch, tenta recuperar os episódios assistidos já salvos no LMS Filmes via /watched/episodes/serie/{serieId}
+            // Uma avaliação não comprova que o usuário assistiu a todos os episódios.
             Set<String> seriesWithLocalEpisodes = localWatched.stream()
                     .map(WatchedEpisode::getSerieId)
                     .collect(Collectors.toSet());
 
             List<String> needRemoteSync = seriesWithStatus.entrySet().stream()
                     .filter(e -> !seriesWithLocalEpisodes.contains(e.getKey())
-                            && !"COMPLETED".equalsIgnoreCase(e.getValue())
                             && !rewatchingSerieIds.contains(e.getKey()))
                     .map(Map.Entry::getKey)
                     .toList();
 
-            if (!needRemoteSync.isEmpty() && authHeader != null && !authHeader.isBlank()) {
+            if (fetchedSeriesStatus != null && !needRemoteSync.isEmpty() && authHeader != null && !authHeader.isBlank()) {
                 try {
-                    List<WatchedEpisode> recoveredEpisodes = Flux.fromIterable(needRemoteSync)
-                            .flatMap(sId -> fetchRemoteWatchedEpisodesForSerie(sId, userId, authHeader), TMDB_PARALLEL_CALLS)
-                            .flatMapIterable(list -> list)
-                            .collectList()
-                            .block();
+                    List<WatchedEpisode> recoveredEpisodes = fetchProgress(needRemoteSync, userId, authHeader)
+                            .values().stream().flatMap(List::stream).toList();
 
                     if (recoveredEpisodes != null && !recoveredEpisodes.isEmpty()) {
                         watchedEpisodeRepository.saveAll(recoveredEpisodes);
@@ -1127,7 +1068,6 @@ public class ReleaseRadarService {
                                     boolean rewatching = prefOpt.isPresent() && prefOpt.get().isRewatching();
                                     boolean watchLater = prefOpt.isPresent() && prefOpt.get().isWatchLater();
                                     int rewatchCount = prefOpt.isPresent() ? prefOpt.get().getRewatchCount() : 0;
-                                    boolean isCompleted = "COMPLETED".equalsIgnoreCase(lmsStatus) || "WATCHED".equalsIgnoreCase(lmsStatus);
 
                                     java.util.Map<String, WatchedEpisode> watchedMap = new java.util.HashMap<>(
                                             watchedList.stream()
@@ -1137,37 +1077,6 @@ public class ReleaseRadarService {
                                                             (a, b) -> a
                                                     ))
                                     );
-
-                                    // Se a série está concluída, não está em rewatch e ainda não possui histórico local de episódios,
-                                    // faz backfill inicial dos episódios já lançados. Se já houver histórico local, NÃO sobrescreve
-                                    // para que novos episódios/temporadas futuras apareçam normalmente em "Continuar Assistindo".
-                                    if (isCompleted && !rewatching && watchedMap.isEmpty() && !airedEpisodes.isEmpty()) {
-                                        List<WatchedEpisode> toBackfill = new ArrayList<>();
-                                        LocalDateTime now = LocalDateTime.now(SAO_PAULO_ZONE);
-                                        for (EpisodeDTO ep : airedEpisodes) {
-                                            String key = ep.seasonNumber() + "-" + ep.episodeNumber();
-                                            if (!watchedMap.containsKey(key)) {
-                                                WatchedEpisode we = WatchedEpisode.builder()
-                                                        .userId(userId)
-                                                        .serieId(tmdbId)
-                                                        .seasonNumber(ep.seasonNumber())
-                                                        .episodeNumber(ep.episodeNumber())
-                                                        .watchedAt(now)
-                                                        .build();
-                                                watchedMap.put(key, we);
-                                                toBackfill.add(we);
-                                            }
-                                        }
-                                        if (!toBackfill.isEmpty()) {
-                                            try {
-                                                watchedEpisodeRepository.saveAll(toBackfill);
-                                                log.info("Série concluída {} ({}): {} episódios marcados no banco local.",
-                                                        tmdbId, title, toBackfill.size());
-                                            } catch (Exception e) {
-                                                log.error("Erro ao persistir episódios da série concluída {}", tmdbId, e);
-                                            }
-                                        }
-                                    }
 
                                     // Map episodes to set watched status
                                     List<EpisodeDTO> enrichedEpisodes = new ArrayList<>();
@@ -1567,7 +1476,7 @@ public class ReleaseRadarService {
             watchedEpisodeRepository.deleteByUserIdAndSerieId(userId, serieId);
 
             // Update local tracked status to WATCHING
-            userTrackedMediaRepository.findByUserIdAndTmdbId(userId, serieId).ifPresent(m -> {
+            userTrackedMediaRepository.findByUserIdAndTmdbIdAndMediaType(userId, serieId, "SERIES").ifPresent(m -> {
                 m.setStatus("WATCHING");
                 userTrackedMediaRepository.save(m);
             });
@@ -2010,7 +1919,8 @@ public class ReleaseRadarService {
             case "WATCHLIST_ADDED" -> evictRadarCache(userId);
             case "WATCHLIST_REMOVED" -> {
                 if (mediaId != null) {
-                    userTrackedMediaRepository.deleteByUserIdAndTmdbId(userId, mediaId);
+                    userTrackedMediaRepository.findByUserIdAndTmdbIdAndMediaType(userId, mediaId, event.mediaType())
+                            .ifPresent(userTrackedMediaRepository::delete);
                 }
                 evictRadarCache(userId);
             }
@@ -2022,7 +1932,7 @@ public class ReleaseRadarService {
                         pref.setRewatchCount(Math.max(0, event.rewatchCount()));
                         seriePreferenceRepository.save(pref);
                     }
-                    userTrackedMediaRepository.findByUserIdAndTmdbId(userId, mediaId).ifPresent(media -> {
+                    userTrackedMediaRepository.findByUserIdAndTmdbIdAndMediaType(userId, mediaId, "SERIES").ifPresent(media -> {
                         if (!"COMPLETED".equalsIgnoreCase(media.getStatus())) {
                             media.setStatus("COMPLETED");
                             media.setUpdatedAt(LocalDateTime.now(SAO_PAULO_ZONE));
@@ -2034,7 +1944,8 @@ public class ReleaseRadarService {
             }
             case "MOVIE_RATED" -> {
                 if (mediaId != null) {
-                    userTrackedMediaRepository.deleteByUserIdAndTmdbId(userId, mediaId);
+                    userTrackedMediaRepository.findByUserIdAndTmdbIdAndMediaType(userId, mediaId, event.mediaType())
+                            .ifPresent(userTrackedMediaRepository::delete);
                 }
                 evictRadarCache(userId);
             }
@@ -2053,6 +1964,7 @@ public class ReleaseRadarService {
         int removedEpisodes = 0;
         int removedGhosts = 0;
         int syncedRewatches = 0;
+        boolean complete = true;
 
         try {
             // Sincroniza também os contadores históricos de rewatch do LifeOS -> LMS Filmes
@@ -2073,6 +1985,7 @@ public class ReleaseRadarService {
                                 .block();
                         syncedRewatches++;
                     } catch (Exception e) {
+                        complete = false;
                         log.warn("Aviso ao sincronizar rewatchCount={} da série {} durante sync manual: {}",
                                 pref.getRewatchCount(), pref.getSerieId(), e.getMessage());
                     }
@@ -2080,13 +1993,14 @@ public class ReleaseRadarService {
             }
 
             Map<String, String> remoteSeries = fetchWatchlistSeriesWithStatus(authHeader).block();
-            if (remoteSeries != null && !remoteSeries.isEmpty()) {
+            if (remoteSeries == null) {
+                complete = false;
+            } else {
                 List<UserTrackedMedia> localTracked = userTrackedMediaRepository.findByUserId(userId);
                 List<UserTrackedMedia> ghosts = localTracked.stream()
                         .filter(m -> "SERIES".equalsIgnoreCase(m.getMediaType())
                                 && m.getTmdbId() != null
-                                && !remoteSeries.containsKey(m.getTmdbId())
-                                && !"COMPLETED".equalsIgnoreCase(m.getStatus()))
+                                && !remoteSeries.containsKey(m.getTmdbId()))
                         .toList();
                 if (!ghosts.isEmpty()) {
                     userTrackedMediaRepository.deleteAll(ghosts);
@@ -2104,9 +2018,13 @@ public class ReleaseRadarService {
                         .filter(id -> !rewatchingIds.contains(id))
                         .toList();
 
+                Map<String, List<WatchedEpisode>> progress = fetchProgress(seriesToReconcile, userId, authHeader);
                 for (String serieId : seriesToReconcile) {
-                    List<WatchedEpisode> remoteList = fetchRemoteWatchedEpisodesForSerie(serieId, userId, authHeader).block();
-                    if (remoteList == null) continue;
+                    List<WatchedEpisode> remoteList = progress.get(serieId);
+                    if (remoteList == null) {
+                        complete = false;
+                        continue;
+                    }
 
                     List<WatchedEpisode> localList = watchedEpisodeRepository.findByUserIdAndSerieId(userId, serieId);
                     Set<String> remoteKeys = remoteList.stream()
@@ -2134,11 +2052,12 @@ public class ReleaseRadarService {
                 }
             }
         } catch (Exception e) {
+            complete = false;
             log.error("Erro durante sincronização manual com LMS Filmes para usuário {}: {}", userId, e.getMessage());
         }
 
         return Map.of(
-                "synced", true,
+                "synced", complete,
                 "addedEpisodes", addedEpisodes,
                 "removedEpisodes", removedEpisodes,
                 "removedGhosts", removedGhosts,
@@ -2272,34 +2191,31 @@ public class ReleaseRadarService {
             throw new IllegalArgumentException("serieId e rating são obrigatórios");
         }
 
-        // Atualiza rewatchCount localmente se informado
+        if (authHeader == null || authHeader.isBlank()) throw new IllegalArgumentException("Sessão ausente");
+        Map<String, Object> body = new HashMap<>();
+        body.put("serieId", request.serieId());
+        body.put("rating", request.rating());
+        if (request.title() != null) body.put("title", request.title());
+        if (request.posterPath() != null) body.put("poster_path", request.posterPath());
+        if (request.comment() != null && !request.comment().isBlank()) body.put("comment", request.comment().trim());
+        if (request.rewatchCount() != null) body.put("rewatchCount", request.rewatchCount());
+
+        lmsRatingWebClient.post()
+                .uri("/rate/series")
+                .header(HttpHeaders.AUTHORIZATION, authHeader)
+                .header("X-Sync-Source", "lifeos")
+                .bodyValue(body)
+                .retrieve()
+                .bodyToMono(Void.class)
+                .timeout(Duration.ofSeconds(8))
+                .block();
+
         if (request.rewatchCount() != null) {
             SeriePreference pref = seriePreferenceRepository.findByUserIdAndSerieId(userId, request.serieId())
                     .orElse(SeriePreference.builder().userId(userId).serieId(request.serieId()).build());
             pref.setRewatchCount(Math.max(0, request.rewatchCount()));
             seriePreferenceRepository.save(pref);
         }
-
-        if (authHeader != null && !authHeader.isBlank()) {
-            Map<String, Object> body = new HashMap<>();
-            body.put("serieId", request.serieId());
-            body.put("rating", request.rating());
-            if (request.title() != null) body.put("title", request.title());
-            if (request.posterPath() != null) body.put("poster_path", request.posterPath());
-            if (request.comment() != null && !request.comment().isBlank()) body.put("comment", request.comment().trim());
-            if (request.rewatchCount() != null) body.put("rewatchCount", request.rewatchCount());
-
-            lmsRatingWebClient.post()
-                    .uri("/rate/series")
-                    .header(HttpHeaders.AUTHORIZATION, authHeader)
-                    .header("X-Sync-Source", "lifeos")
-                    .bodyValue(body)
-                    .retrieve()
-                    .bodyToMono(Void.class)
-                    .timeout(Duration.ofSeconds(8))
-                    .block();
-        }
-
         evictRadarCache(userId);
         log.info("Série {} avaliada via LifeOS (nota={}, userId={})", request.serieId(), request.rating(), userId);
     }

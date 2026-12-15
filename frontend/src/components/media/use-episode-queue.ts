@@ -15,7 +15,8 @@ export function useEpisodeQueue() {
   const { data: rawShows, isLoading, isError, refetch } = useQuery<SerieWatchStatusDTO[]>({
     queryKey,
     queryFn: radarApi.getEpisodesToWatch,
-    staleTime: 30_000,
+    staleTime: 10_000,
+    refetchOnWindowFocus: true,
   });
 
   const { upcomingShows, watchLaterShows, toWatchShows, upToDateShows } = useMemo(() => {
