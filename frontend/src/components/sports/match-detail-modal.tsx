@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   X,
@@ -15,7 +15,6 @@ import {
   Activity,
   Award,
   Clock,
-  ArrowRightLeft,
   Loader2,
 } from "lucide-react";
 import { SportMatch, MatchSummary } from "@/lib/types";
@@ -41,13 +40,6 @@ export function MatchDetailModal({
   onClose,
 }: MatchDetailModalProps) {
   const [activeTab, setActiveTab] = useState<"stats" | "events" | "info">("stats");
-
-  // Reset tab on match change
-  useEffect(() => {
-    if (isOpen) {
-      setActiveTab("stats");
-    }
-  }, [isOpen, match?.id]);
 
   // Close on Escape
   useEffect(() => {
@@ -76,7 +68,7 @@ export function MatchDetailModal({
     },
     enabled: Boolean(isOpen && match?.id),
     staleTime: 1000 * 30, // 30s
-    refetchInterval: (query) => {
+    refetchInterval: () => {
       if (!isOpen || !match) return false;
       const s = (match.status || "").toUpperCase();
       const isLive =
@@ -131,7 +123,7 @@ export function MatchDetailModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-black/75 animate-in fade-in duration-150">
       <div
-        className="relative w-full max-w-3xl max-h-[92vh] flex flex-col bg-[#111113] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden"
+        className="relative w-full max-w-3xl max-h-[92vh] flex flex-col bg-surface border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
 

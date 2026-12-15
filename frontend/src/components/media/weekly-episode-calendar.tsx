@@ -1,13 +1,12 @@
 "use client";
 
+import { useLocalDate } from "@/lib/hooks/use-clock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SurfacePanel } from "@/components/ui/page-shell";
-import {
-  MediaPoster,
-  buildLmsMediaUrl,
-} from "@/components/media/media-poster";
+import { MediaPoster } from "@/components/media/media-poster";
+import { buildLmsMediaUrl } from "@/lib/media-urls";
 import { radarApi } from "@/lib/api";
 
 interface ReleaseRadarDTO {
@@ -28,7 +27,7 @@ interface WeeklyDay {
   releases: ReleaseRadarDTO[];
 }
 
-function ReleaseTile({ r }: { r: ReleaseRadarDTO }) {
+function ReleaseTile({ r, today }: { r: ReleaseRadarDTO; today: Date }) {
   const queryClient = useQueryClient();
 
   const watchMutation = useMutation({
@@ -80,8 +79,6 @@ function ReleaseTile({ r }: { r: ReleaseRadarDTO }) {
   });
 
   const releaseDate = new Date((r.releaseDate || "") + "T00:00:00");
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
   const isReleased = !Number.isNaN(releaseDate.getTime()) && releaseDate <= today;
 
   const isSeries =
@@ -115,7 +112,7 @@ function ReleaseTile({ r }: { r: ReleaseRadarDTO }) {
       href={targetUrl}
       target="_blank"
       rel="noopener noreferrer"
-      className="group flex flex-col gap-1.5 p-1.5 rounded-xl bg-[#161619] border border-white/[0.06] hover:border-white/[0.14] transition-colors w-[88px] md:w-auto shrink-0 md:shrink relative"
+      className="group flex flex-col gap-1.5 p-1.5 rounded-xl bg-raised border border-white/[0.06] hover:border-white/[0.14] transition-colors w-[88px] md:w-auto shrink-0 md:shrink relative"
     >
       <div className="aspect-[2/3] w-full rounded-lg overflow-hidden border border-white/[0.06] relative">
         <MediaPoster
@@ -134,7 +131,7 @@ function ReleaseTile({ r }: { r: ReleaseRadarDTO }) {
             className={`absolute top-1 right-1 w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
               r.watched
                 ? "bg-emerald-600 text-white border border-emerald-500"
-                : "bg-[#09090b]/85 text-zinc-400 hover:text-white border border-white/[0.12] hover:bg-zinc-800"
+                : "bg-canvas/85 text-zinc-400 hover:text-white border border-white/[0.12] hover:bg-zinc-800"
             }`}
             title={
               r.watched ? "Marcar como não assistido" : "Marcar como assistido"
@@ -167,6 +164,7 @@ function ReleaseTile({ r }: { r: ReleaseRadarDTO }) {
 }
 
 export function WeeklyEpisodeCalendar() {
+  const today = useLocalDate();
   const { data: rawDays = [], isLoading } = useQuery<WeeklyDay[]>({
     queryKey: ["media-weekly-calendar"],
     queryFn: radarApi.getWeeklyCalendar,
@@ -202,7 +200,7 @@ export function WeeklyEpisodeCalendar() {
                   className={`p-3 rounded-xl border ${
                     isToday
                       ? "bg-sky-500/[0.06] border-sky-500/25"
-                      : "bg-[#161619] border-white/[0.06]"
+                      : "bg-raised border-white/[0.06]"
                   }`}
                 >
                   <div
@@ -224,6 +222,7 @@ export function WeeklyEpisodeCalendar() {
                         <ReleaseTile
                           key={`${r.type}-${r.tmdbId}-${day.date}`}
                           r={r}
+                          today={today}
                         />
                       ))}
                     </div>
@@ -244,7 +243,7 @@ export function WeeklyEpisodeCalendar() {
                   className={`flex flex-col gap-2 p-3 rounded-xl border ${
                     isToday
                       ? "bg-sky-500/[0.06] border-sky-500/25"
-                      : "bg-[#161619] border-white/[0.06]"
+                      : "bg-raised border-white/[0.06]"
                   }`}
                 >
                   <div
@@ -267,6 +266,7 @@ export function WeeklyEpisodeCalendar() {
                         <ReleaseTile
                           key={`${r.type}-${r.tmdbId}-${day.date}`}
                           r={r}
+                          today={today}
                         />
                       ))
                     )}

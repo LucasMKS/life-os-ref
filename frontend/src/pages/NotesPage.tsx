@@ -8,7 +8,7 @@ export default function NotesHub() {
       <PageHeader
         eyebrow="Anotações"
         icon={<Notebook className="w-3.5 h-3.5" />}
-        title="Minhas Notas"
+        title="Minhas notas"
         subtitle="Capture pensamentos, organize listas de tarefas e armazene referências rápidas."
         accent="teal"
       />

@@ -11,12 +11,8 @@ import {
   Trash2,
   Send,
   Loader2,
-  Sparkles,
-  CheckCircle2,
-  AlertCircle,
   X,
   BellRing,
-  CalendarDays,
 } from "lucide-react";
 import { customNotificationApi } from "@/lib/api";
 import { CustomNotification, CustomNotificationRequest, RecurrenceType } from "@/lib/types";
@@ -331,7 +327,7 @@ export function CustomNotificationsView() {
           {reminders.map((reminder) => (
             <div
               key={reminder.id}
-              className={`p-5 rounded-2xl border bg-[#111113] transition-colors flex flex-col justify-between ${
+              className={`p-5 rounded-2xl border bg-surface transition-colors flex flex-col justify-between ${
                 reminder.enabled
                   ? "border-white/[0.06] hover:border-white/[0.12]"
                   : "border-white/[0.04] opacity-60"
@@ -460,7 +456,7 @@ export function CustomNotificationsView() {
       {/* MODAL DE CRIAÇÃO / EDIÇÃO */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
-          <div className="bg-[#111113] border border-white/[0.08] rounded-2xl w-full max-w-lg overflow-hidden">
+          <div className="bg-surface border border-white/[0.08] rounded-2xl w-full max-w-lg overflow-hidden">
             {/* Header Modal */}
             <div className="p-5 border-b border-white/[0.06] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -494,7 +490,7 @@ export function CustomNotificationsView() {
                   placeholder="Ex: Dar remédio para a cachorra, Tomar creatina, Regar plantas..."
                   value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090b] border border-white/[0.08] text-white text-sm focus:outline-none focus:border-white/25 transition-colors placeholder:text-zinc-600"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.08] text-white text-sm focus:outline-none focus:border-white/25 transition-colors placeholder:text-zinc-600"
                 />
               </div>
 
@@ -508,7 +504,7 @@ export function CustomNotificationsView() {
                   placeholder="Ex: 2 gotas no pote de ração ou 1 comprimido pós-refeição"
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#09090b] border border-white/[0.08] text-white text-sm focus:outline-none focus:border-white/25 transition-colors placeholder:text-zinc-600 resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-white/[0.08] text-white text-sm focus:outline-none focus:border-white/25 transition-colors placeholder:text-zinc-600 resize-none"
                 />
               </div>
 
@@ -523,7 +519,7 @@ export function CustomNotificationsView() {
                     required
                     value={form.time}
                     onChange={(e) => setForm({ ...form, time: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl bg-[#09090b] border border-white/[0.08] text-white text-sm focus:outline-none focus:border-white/25 transition-colors [color-scheme:dark]"
+                    className="w-full px-3.5 py-2 rounded-xl bg-canvas border border-white/[0.08] text-white text-sm focus:outline-none focus:border-white/25 transition-colors [color-scheme:dark]"
                   />
                 </div>
 
@@ -536,7 +532,7 @@ export function CustomNotificationsView() {
                     onChange={(e) =>
                       setForm({ ...form, recurrence: e.target.value as RecurrenceType })
                     }
-                    className="w-full px-3.5 py-2 rounded-xl bg-[#09090b] border border-white/[0.08] text-white text-sm focus:outline-none focus:border-white/25 transition-colors"
+                    className="w-full px-3.5 py-2 rounded-xl bg-canvas border border-white/[0.08] text-white text-sm focus:outline-none focus:border-white/25 transition-colors"
                   >
                     <option value="DAILY">Todos os dias</option>
                     <option value="WEEKDAYS">Dias úteis (Seg a Sex)</option>
@@ -564,7 +560,7 @@ export function CustomNotificationsView() {
                           className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border ${
                             isSelected
                               ? "bg-white/[0.1] text-white border-white/20"
-                              : "bg-[#09090b] text-zinc-400 border-white/[0.06] hover:text-white"
+                              : "bg-canvas text-zinc-400 border-white/[0.06] hover:text-white"
                           }`}
                         >
                           {day.label}
@@ -586,14 +582,14 @@ export function CustomNotificationsView() {
                     required
                     value={form.specificDate}
                     onChange={(e) => setForm({ ...form, specificDate: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl bg-[#09090b] border border-white/[0.08] text-white text-sm focus:outline-none focus:border-white/25 transition-colors [color-scheme:dark]"
+                    className="w-full px-3.5 py-2 rounded-xl bg-canvas border border-white/[0.08] text-white text-sm focus:outline-none focus:border-white/25 transition-colors [color-scheme:dark]"
                   />
                 </div>
               )}
 
               {/* Switches de Envio Telegram & Ativação */}
               <div className="space-y-2.5 pt-2 border-t border-white/[0.06]">
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#09090b] border border-white/[0.06]">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-canvas border border-white/[0.06]">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-lg bg-white/[0.04] border border-white/[0.06] text-zinc-300">
                       <TelegramIcon className="w-4 h-4" />
@@ -612,7 +608,7 @@ export function CustomNotificationsView() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#09090b] border border-white/[0.06]">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-canvas border border-white/[0.06]">
                   <div>
                     <p className="text-sm font-medium text-white">Lembrete Ativo</p>
                     <p className="text-xs text-zinc-500">

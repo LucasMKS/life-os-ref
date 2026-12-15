@@ -7,8 +7,8 @@ export default function GamingPage() {
   return (
     <PageShell maxWidth="7xl">
       <PageHeader
-        eyebrow="Gaming Hub"
-        title="Mundo Gamer"
+        eyebrow="Steam e Twitch"
+        title="Jogos"
         subtitle="Estatísticas da Steam, transmissões ao vivo na Twitch, gravador DVR e notícias dos seus jogos."
         icon={<Gamepad2 className="w-4 h-4" />}
         accent="blue"

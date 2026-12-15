@@ -19,9 +19,7 @@
     /* Paths */
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "next/link": ["./src/lib/next-compat"],
-      "next/navigation": ["./src/lib/next-compat"]
+      "@/*": ["./src/*"]
     },
 
     /* Types */

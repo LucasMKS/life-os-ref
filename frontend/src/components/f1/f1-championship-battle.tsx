@@ -35,7 +35,7 @@ const DriverAvatar = ({ name }: { name: string }) => {
 
   if (hasError || !name) {
     return (
-      <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center overflow-hidden shrink-0">
+      <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center shrink-0">
         <span className="text-xs font-bold text-zinc-400 tracking-tight">
           {getInitials(name)}
         </span>
@@ -44,7 +44,7 @@ const DriverAvatar = ({ name }: { name: string }) => {
   }
 
   return (
-    <div className="w-10 h-10 rounded-xl border border-white/[0.08] overflow-hidden shrink-0 bg-white/[0.03]">
+    <div className="w-10 h-10 rounded-md border border-white/[0.08] p-0.5 shrink-0 bg-white/[0.03]">
       <img
         src={imageUrl}
         alt={name}
@@ -69,7 +69,7 @@ export function F1ChampionshipBattle() {
 
   if (isLoading) {
     return (
-      <div className="bg-[#111113] border border-white/[0.06] rounded-2xl p-5 h-full flex items-center justify-center min-h-[200px]">
+      <div className="bg-surface border border-white/[0.06] rounded-2xl p-5 h-full flex items-center justify-center min-h-[200px]">
         <Loader2 className="w-5 h-5 animate-spin text-zinc-500" />
       </div>
     );
@@ -78,7 +78,12 @@ export function F1ChampionshipBattle() {
   const p1 = standings[0];
   const p2 = standings[1];
 
-  if (!p1 || !p2) return null;
+  if (!p1 || !p2) return (
+    <section className="os-panel p-5">
+      <h2 className="font-semibold">Campeonato de F1</h2>
+      <p className="mt-3 text-sm text-zinc-400">A classificação dos pilotos ainda não está disponível.</p>
+    </section>
+  );
 
   const p1Points = typeof p1.points === "number" ? p1.points : 0;
   const p2Points = typeof p2.points === "number" ? p2.points : 0;
@@ -88,7 +93,7 @@ export function F1ChampionshipBattle() {
   const p2LastName = (p2.driverName || "P2").trim().split(/\s+/).pop() || "P2";
 
   return (
-    <section className="bg-[#111113] border border-white/[0.06] border-t-2 border-t-red-500/70 hover:border-white/[0.12] hover:border-t-red-500/80 transition-colors rounded-2xl p-5 flex flex-col h-full">
+    <section className="bg-surface border border-white/[0.06] border-t-2 border-t-red-500/70 hover:border-white/[0.12] hover:border-t-red-500/80 transition-colors rounded-2xl p-5 flex flex-col h-full">
       <div className="flex items-center justify-between gap-2 pb-3.5 mb-4 border-b border-white/[0.06]">
         <div className="flex items-center gap-2">
           <Trophy className="w-4 h-4 text-red-400" />
@@ -134,7 +139,7 @@ export function F1ChampionshipBattle() {
           <div className="absolute inset-0 flex items-center">
             <div className="w-full border-t border-white/[0.06]" />
           </div>
-          <div className="relative bg-[#111113] px-3 py-1 rounded-full border border-white/[0.08] flex items-center gap-1.5">
+          <div className="relative bg-surface px-3 py-1 rounded-full border border-white/[0.08] flex items-center gap-1.5">
             <TrendingUp className="w-3 h-3 text-red-400" />
             <span className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider tabular-nums">
               Gap: {gap} pts

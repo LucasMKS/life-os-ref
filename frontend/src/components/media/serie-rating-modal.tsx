@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -257,9 +258,15 @@ export function SerieRatingModal({
   const [comment, setComment] = useState("");
   const [rewatchCount, setRewatchCount] = useState(initialRewatchCount);
   const [submitting, setSubmitting] = useState(false);
-  const [seasonRatings, setSeasonRatings] = useState<
-    { seasonNumber: number; rating: number; comment?: string | null }[]
-  >([]);
+  const { data: seasonRatings = [] } = useQuery({
+    queryKey: ["media-season-ratings", serieId],
+    enabled: isOpen && mode === "serie" && Boolean(serieId),
+    queryFn: async () => {
+      const rows = await radarApi.getSeasonRatings(serieId);
+      return Array.isArray(rows) ? rows : [];
+    },
+    staleTime: 0, gcTime: 0, retry: false,
+  });
 
   const [showQuestionnaire, setShowQuestionnaire] = useState(false);
   const [answers, setAnswers] = useState<QuestionnaireAnswers>({});
@@ -267,31 +274,11 @@ export function SerieRatingModal({
   const [appliedFromQuestionnaire, setAppliedFromQuestionnaire] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      setRating(initialRating || 0);
-      setComment("");
-      setRewatchCount(initialRewatchCount || 0);
-      setShowQuestionnaire(false);
-      setAnswers({});
-      setIncludeSummary(false);
-      setAppliedFromQuestionnaire(false);
-      document.body.style.overflow = "hidden";
-
-      if (mode === "serie" && serieId) {
-        radarApi
-          .getSeasonRatings(serieId)
-          .then((list) => setSeasonRatings(Array.isArray(list) ? list : []))
-          .catch(() => setSeasonRatings([]));
-      } else {
-        setSeasonRatings([]);
-      }
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isOpen, mode, serieId, initialRating, initialRewatchCount]);
+    if (!isOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -413,17 +400,16 @@ export function SerieRatingModal({
       <div
         className={`relative w-full ${
           showQuestionnaire ? "max-w-2xl" : "max-w-xl"
-        } bg-[#0e0e11] border border-white/[0.08] rounded-3xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] max-h-[92dvh] flex flex-col overflow-hidden transition-[max-width] duration-200`}
+        } bg-surface border border-white/[0.08] rounded-3xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] max-h-[92dvh] flex flex-col overflow-hidden transition-[max-width] duration-200`}
       >
         {/* Header */}
         <div className="relative px-5 sm:px-6 pt-5 pb-4 border-b border-white/[0.07] overflow-hidden shrink-0">
           {posterUrl && (
             <div
-              className="absolute inset-0 bg-cover bg-center scale-125 blur-2xl opacity-20 pointer-events-none"
-              style={{ backgroundImage: `url(${posterUrl})` }}
+              className="absolute inset-0 bg-gradient-to-br from-purple-500/10 to-transparent pointer-events-none"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-b from-[#0e0e11]/40 via-[#0e0e11]/85 to-[#0e0e11] pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-b from-surface/40 via-surface/85 to-surface pointer-events-none" />
 
           <div className="relative flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
@@ -618,7 +604,7 @@ export function SerieRatingModal({
               </label>
             </div>
 
-            <div className="px-5 sm:px-6 py-4 border-t border-white/[0.08] bg-[#0e0e11]/95 backdrop-blur-md">
+            <div className="px-5 sm:px-6 py-4 border-t border-white/[0.08] bg-surface/95 backdrop-blur-md">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="flex items-baseline gap-1 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
@@ -850,7 +836,7 @@ export function SerieRatingModal({
               )}
             </div>
 
-            <div className="px-5 sm:px-6 py-4 border-t border-white/[0.07] bg-[#0e0e11]/95 flex items-center justify-end gap-2 shrink-0">
+            <div className="px-5 sm:px-6 py-4 border-t border-white/[0.07] bg-surface/95 flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={onClose}

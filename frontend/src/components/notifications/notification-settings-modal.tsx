@@ -18,8 +18,6 @@ import {
   Moon,
   Clock,
   Check,
-  AlertCircle,
-  Sparkles,
   Info,
 } from "lucide-react";
 import { notificationSettingsApi } from "@/lib/api";
@@ -99,30 +97,30 @@ function TelegramIcon({ className }: { className?: string }) {
   );
 }
 
-export function NotificationSettingsModal({
+export function NotificationSettingsModal(props: NotificationSettingsModalProps) {
+  return props.isOpen ? <SettingsEditor {...props} /> : null;
+}
+
+function SettingsEditor({
   isOpen,
   onClose,
 }: NotificationSettingsModalProps) {
   const queryClient = useQueryClient();
-  const [formState, setFormState] = useState<UserNotificationSettings>(DEFAULT_SETTINGS);
+  const [draft, setDraft] = useState<UserNotificationSettings | null>(null);
   const [isTestingTelegram, setIsTestingTelegram] = useState(false);
 
-  const { data, isLoading } = useQuery<UserNotificationSettings>({
+  const { data, isLoading, isError, refetch } = useQuery<UserNotificationSettings>({
     queryKey: ["notification-settings"],
     queryFn: notificationSettingsApi.getSettings,
     enabled: isOpen,
     staleTime: 1000 * 60 * 5,
   });
 
-  useEffect(() => {
-    if (data) {
-      setFormState({
-        ...DEFAULT_SETTINGS,
-        ...data,
-        telegramChatId: data.telegramChatId ?? "",
-      });
-    }
-  }, [data]);
+  const formState = draft ?? {
+    ...DEFAULT_SETTINGS,
+    ...data,
+    telegramChatId: data?.telegramChatId ?? "",
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -142,7 +140,8 @@ export function NotificationSettingsModal({
 
   const updateMutation = useMutation({
     mutationFn: notificationSettingsApi.updateSettings,
-    onSuccess: (updated) => {
+    onSuccess: (updated, submitted) => {
+      setDraft(current => current === submitted ? null : current);
       queryClient.setQueryData(["notification-settings"], updated);
       queryClient.invalidateQueries({ queryKey: ["notification-settings"] });
       toast.success("Preferências de notificação salvas com sucesso!");
@@ -187,7 +186,7 @@ export function NotificationSettingsModal({
     key: K,
     val: UserNotificationSettings[K]
   ) => {
-    setFormState((prev) => ({ ...prev, [key]: val }));
+    setDraft(previous => ({ ...(previous ?? formState), [key]: val }));
   };
 
   if (!isOpen) return null;
@@ -201,9 +200,9 @@ export function NotificationSettingsModal({
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-3xl bg-[#111113] border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col max-h-[90vh] z-10">
+      <div className="relative w-full max-w-3xl bg-surface border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col max-h-[90vh] z-10">
         {/* Modal Header */}
-        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-white/[0.06] relative z-10 bg-[#0c0c0e]">
+        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-white/[0.06] relative z-10 bg-canvas">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-white/[0.04] border border-white/[0.06] rounded-xl text-zinc-300">
               <Sliders size={18} />
@@ -230,7 +229,9 @@ export function NotificationSettingsModal({
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 relative z-10">
-          {isLoading ? (
+          {isError && !data && !draft ? (
+            <button type="button" className="os-primary" onClick={() => refetch()}>Tentar carregar preferências de novo</button>
+          ) : isLoading ? (
             <div className="flex flex-col items-center justify-center py-20 gap-3 text-zinc-400">
               <Loader2 className="w-6 h-6 animate-spin text-zinc-500" />
               <p className="text-sm">Carregando preferências...</p>
@@ -238,7 +239,7 @@ export function NotificationSettingsModal({
           ) : (
             <>
               {/* SEÇÃO 1: CONEXÃO COM O TELEGRAM */}
-              <section className="bg-[#09090b] border border-white/[0.06] rounded-2xl p-4 sm:p-5 space-y-4">
+              <section className="bg-canvas border border-white/[0.06] rounded-2xl p-4 sm:p-5 space-y-4">
 
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3">
@@ -714,7 +715,7 @@ export function NotificationSettingsModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 sm:p-5 border-t border-white/[0.06] bg-[#0c0c0e] flex items-center justify-end gap-2.5 relative z-10">
+        <div className="p-4 sm:p-5 border-t border-white/[0.06] bg-canvas flex items-center justify-end gap-2.5 relative z-10">
           <button
             type="button"
             onClick={onClose}
@@ -725,7 +726,7 @@ export function NotificationSettingsModal({
           <button
             type="button"
             onClick={() => updateMutation.mutate(formState)}
-            disabled={updateMutation.isPending}
+            disabled={updateMutation.isPending || !data}
             className="flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold bg-zinc-100 text-zinc-950 hover:bg-white rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {updateMutation.isPending ? (

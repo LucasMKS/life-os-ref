@@ -5,6 +5,8 @@ import com.lifeos.modules.notification.dto.NotificationDto;
 import com.lifeos.modules.notification.service.NotificationService;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -34,6 +36,16 @@ public class NotificationController {
     public ResponseEntity<List<NotificationDto>> getRecent(
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
         return ResponseEntity.ok(notificationService.getRecentNotifications(resolveUserId(userId)));
+    }
+
+    @GetMapping("/unread-count")
+    public ResponseEntity<Long> unreadCount() {
+        String userId = UserContext.getUserId();
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(notificationService.unreadCount(userId));
     }
 
     @PatchMapping("/{id}/read")

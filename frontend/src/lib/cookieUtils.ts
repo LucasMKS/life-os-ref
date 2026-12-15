@@ -41,3 +41,13 @@ export const cookieUtils = {
     cookieUtils.removeUserData();
   },
 };
+
+export function accountName() {
+  try {
+    const user = JSON.parse(Cookies.get("user_data") ?? "{}");
+    const name = user.nickname || user.name;
+    return typeof name === "string" ? name.trim() : "";
+  } catch {
+    return "";
+  }
+}

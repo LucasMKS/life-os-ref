@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
   ArrowLeft,
   Bold,
   Code,
@@ -16,7 +16,6 @@ import {
   Notebook,
   Pin,
   Plus,
-  Search,
   Trash2,
   Upload,
   X,
@@ -29,7 +28,17 @@ import {
   FilterPill,
   SurfacePanel,
 } from "@/components/ui/page-shell";
-import { SafeMarkdown } from "./safe-markdown";
+import { CollectionSearch } from "@/components/ui/collection-search";
+import { BatchedItems } from "@/components/ui/batched-items";
+import { Dialog } from "@/components/ui/dialog";
+
+const SafeMarkdown = lazy(() => import("./safe-markdown").then(m => ({ default: m.SafeMarkdown })));
+const splitView = window.matchMedia("(min-width: 64rem)");
+function watchSplitView(notify: () => void) {
+  splitView.addEventListener("change", notify);
+  return () => splitView.removeEventListener("change", notify);
+}
+const noteDate = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
 
 interface QuickNote {
   id: string;
@@ -52,7 +61,7 @@ interface ColorOption {
 
 const NOTE_COLORS: ColorOption[] = [
   { id: "zinc", label: "Neutro", dot: "bg-zinc-400", pill: "bg-zinc-500/10 text-zinc-300 border-zinc-500/20" },
-  { id: "teal", label: "Teal", dot: "bg-teal-400", pill: "bg-teal-500/10 text-teal-300 border-teal-500/20" },
+  { id: "teal", label: "Turquesa", dot: "bg-teal-400", pill: "bg-teal-500/10 text-teal-300 border-teal-500/20" },
   { id: "emerald", label: "Verde", dot: "bg-emerald-400", pill: "bg-emerald-500/10 text-emerald-300 border-emerald-500/20" },
   { id: "blue", label: "Azul", dot: "bg-blue-400", pill: "bg-blue-500/10 text-blue-300 border-blue-500/20" },
   { id: "amber", label: "Âmbar", dot: "bg-amber-400", pill: "bg-amber-500/10 text-amber-300 border-amber-500/20" },
@@ -66,33 +75,46 @@ function formatNoteDate(dateStr?: string): string {
   if (!dateStr) return "";
   const parsed = new Date(dateStr);
   if (Number.isNaN(parsed.getTime())) return "";
-  return parsed.toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return noteDate.format(parsed);
 }
 
 function getColorOption(colorId?: string): ColorOption {
   return NOTE_COLORS.find((c) => c.id === colorId) || NOTE_COLORS[0];
 }
 
-function SafeAttachmentImage({ src, alt }: { src: string; alt: string }) {
+function SafeAttachmentImage({ id, src, alt }: { id: string; src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
-  const safeSrc = sanitizeUrl(src);
-
-  if (!safeSrc) return null;
+  const local = src.includes("/api/v1/notes/uploads/");
+  const [objectUrl, setObjectUrl] = useState("");
+  useEffect(() => {
+    if (!local) return;
+    const controller = new AbortController();
+    let url = "";
+    notesApi.attachment(id, controller.signal).then(blob => {
+      if (controller.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      setObjectUrl(url);
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id, local]);
+  const safeSrc = local ? objectUrl : sanitizeUrl(src);
+  if (!failed && !safeSrc) return local ? <p role="status">Carregando imagem…</p> : null;
 
   if (failed) {
     return (
-      <div className="rounded-xl border border-white/[0.06] bg-[#09090b] px-4 py-6 text-center text-xs text-zinc-500">
+      <div className="rounded-xl border border-white/[0.06] bg-canvas px-4 py-6 text-center text-xs text-zinc-500">
         Não foi possível carregar a imagem anexada.
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl overflow-hidden border border-white/[0.06] bg-[#09090b]">
+    <div className="rounded-xl overflow-hidden border border-white/[0.06] bg-canvas">
       <img
         src={safeSrc}
         alt={alt}
@@ -112,10 +134,15 @@ export function NotesDashboard() {
   const editTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Filter & navigation state
+  const [params] = useSearchParams();
+  const requestedId = params.get("note");
+  const { key: route } = useLocation();
+  const [lastRoute, setLastRoute] = useState(route);
+  const twoPanes = useSyncExternalStore(watchSplitView, () => splitView.matches);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<NoteFilter>("ALL");
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const [mobileShowEditor, setMobileShowEditor] = useState(false);
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(requestedId);
+  const [mobileShowEditor, setMobileShowEditor] = useState(Boolean(requestedId));
 
   // Create mode state
   const [isCreating, setIsCreating] = useState(false);
@@ -153,41 +180,49 @@ export function NotesDashboard() {
     queryFn: notesApi.getNotes,
   });
 
-  const notes = useMemo(
-    () => (Array.isArray(rawNotes) ? rawNotes : []),
-    [rawNotes],
-  );
+  const { notes, pinnedCount, withImageCount } = useMemo(() => {
+    const entries = Array.isArray(rawNotes) ? rawNotes : [];
+    const sorted = entries.map(note => ({
+      note,
+      time: Date.parse(note.createdAt) || 0,
+      hasImage: Boolean(sanitizeUrl(note.imageUrl)),
+    })).sort((a, b) => Number(!!b.note.pinned) - Number(!!a.note.pinned) || b.time - a.time);
+    return {
+      notes: sorted,
+      pinnedCount: sorted.filter(item => item.note.pinned).length,
+      withImageCount: sorted.filter(item => item.hasImage).length,
+    };
+  }, [rawNotes]);
+
+  // A second navigation can request the same note. Apply it before paint
+  // without resetting an edit in progress or briefly showing another note.
+  if (route !== lastRoute) {
+    setLastRoute(route);
+    if (!isEditing && !isCreating) {
+      setActiveFilter("ALL");
+      setSearchQuery("");
+      setSelectedNoteId(requestedId);
+      setMobileShowEditor(Boolean(requestedId));
+    }
+  }
 
   const sortedAndFilteredNotes = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-
-    return [...notes]
-      .filter((note) => {
-        if (activeFilter === "PINNED" && !note.pinned) return false;
-        if (activeFilter === "WITH_IMAGE" && !sanitizeUrl(note.imageUrl)) {
-          return false;
-        }
-        if (!query) return true;
-        const noteTitle = (note.title || "").toLowerCase();
-        const noteContent = (note.content || "").toLowerCase();
-        return noteTitle.includes(query) || noteContent.includes(query);
-      })
-      .sort((a, b) => {
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        const dateA = new Date(a.createdAt || 0).getTime();
-        const dateB = new Date(b.createdAt || 0).getTime();
-        return dateB - dateA;
-      });
+    if (!query && activeFilter === "ALL") return notes;
+    return notes.filter(({ note, hasImage }) => {
+      if (activeFilter === "PINNED" && !note.pinned) return false;
+      if (activeFilter === "WITH_IMAGE" && !hasImage) return false;
+      return !query || note.title?.toLowerCase().includes(query) ||
+        note.content?.toLowerCase().includes(query);
+    });
   }, [notes, searchQuery, activeFilter]);
 
   const selectedNote = useMemo(() => {
-    if (isCreating) return null;
-    return (
-      notes.find((n) => n.id === selectedNoteId) ||
-      sortedAndFilteredNotes[0] ||
-      null
-    );
-  }, [isCreating, notes, selectedNoteId, sortedAndFilteredNotes]);
+    if (isCreating || !(twoPanes || mobileShowEditor)) return null;
+    const source = isEditing || !twoPanes ? notes : sortedAndFilteredNotes;
+    return source.find(({ note }) => note.id === selectedNoteId)?.note ??
+      (isEditing || !twoPanes ? null : sortedAndFilteredNotes[0]?.note ?? null);
+  }, [isCreating, isEditing, notes, selectedNoteId, sortedAndFilteredNotes, twoPanes, mobileShowEditor]);
 
   const resetCreateForm = () => {
     if (previewUrl) {
@@ -274,6 +309,10 @@ export function NotesDashboard() {
   };
 
   const startEditingNote = (note: QuickNote) => {
+    // The first visible note may be an implicit selection. Pin the ID before
+    // a search, a re-sort or a refetch can change the first row.
+    setSelectedNoteId(note.id);
+    setMobileShowEditor(true);
     setEditTitle(note.title || "");
     setEditContent(note.content || "");
     setEditColor(note.color || "zinc");
@@ -506,41 +545,21 @@ export function NotesDashboard() {
     </div>
   );
 
-  const pinnedCount = notes.filter((n) => n.pinned).length;
-  const withImageCount = notes.filter((n) => Boolean(sanitizeUrl(n.imageUrl))).length;
 
   return (
     <>
       <div className="flex flex-col gap-5">
         {/* TOP TOOLBAR */}
         <div
-          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          className={`flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
             mobileShowEditor ? "hidden lg:flex" : "flex"
           }`}
         >
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 min-w-0">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por título ou conteúdo..."
-                className="w-full bg-[#111113] border border-white/[0.06] focus:border-teal-500/40 rounded-xl pl-10 pr-9 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-500 hover:text-zinc-200 rounded-md"
-                  aria-label="Limpar busca"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+          <div className="flex flex-col md:flex-row md:items-center gap-3 flex-1 min-w-0">
+            <CollectionSearch key={route} className="flex-1 lg:max-w-md" label="Buscar por título ou conteúdo"
+              clearLabel="Limpar busca" onFilter={setSearchQuery} />
 
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5 sm:pb-0">
+            <div className="os-note-filters">
               <FilterPill
                 active={activeFilter === "ALL"}
                 onClick={() => setActiveFilter("ALL")}
@@ -571,7 +590,7 @@ export function NotesDashboard() {
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-teal-500 text-zinc-950 hover:bg-teal-400 font-semibold text-sm rounded-xl transition-colors shrink-0"
           >
             <Plus className="w-4 h-4" />
-            Nova Nota
+            Nova nota
           </button>
         </div>
 
@@ -627,12 +646,12 @@ export function NotesDashboard() {
                   />
                 </div>
               ) : (
-                <div className="divide-y divide-white/[0.06] max-h-[65vh] lg:max-h-[calc(100vh-280px)] overflow-y-auto">
-                  {sortedAndFilteredNotes.map((note) => {
+                <div className="divide-y divide-white/[0.06] lg:max-h-[max(18rem,calc(100dvh-280px))] lg:overflow-y-auto">
+                  <BatchedItems resetOn={activeFilter + searchQuery} items={sortedAndFilteredNotes} label="notas">
+                  {({ note, hasImage: hasSafeImage }) => {
                     const isSelected = !isCreating && selectedNote?.id === note.id;
                     const colorOpt = getColorOption(note.color);
-                    const hasSafeImage = Boolean(sanitizeUrl(note.imageUrl));
-                    const previewText = (note.content || "")
+                    const previewText = (note.content || "").slice(0, 250)
                       .replace(/[#*_`>[\]]/g, "")
                       .trim();
 
@@ -677,18 +696,17 @@ export function NotesDashboard() {
                         </span>
                       </button>
                     );
-                  })}
+                  }}
+                  </BatchedItems>
                 </div>
               )}
             </SurfacePanel>
           </div>
 
           {/* RIGHT PANE: DISTRACTION-FREE EDITOR / VIEWER */}
-          <div
-            className={`lg:col-span-8 ${
-              mobileShowEditor ? "block" : "hidden lg:block"
-            }`}
-          >
+          {(mobileShowEditor || twoPanes) && (
+          <div className="os-note-editor lg:col-span-8 min-w-0">
+            <Suspense fallback={<p role="status" className="text-zinc-400 p-4">Abrindo nota…</p>}>
             {/* CREATE MODE */}
             {isCreating ? (
               <SurfacePanel accent="teal" noPadding>
@@ -754,7 +772,7 @@ export function NotesDashboard() {
                   )}
 
                   {showImageInput && !createPreview && (
-                    <div className="p-3.5 rounded-xl bg-[#09090b] border border-white/[0.06] space-y-3">
+                    <div className="p-3.5 rounded-xl bg-canvas border border-white/[0.06] space-y-3">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
@@ -786,7 +804,7 @@ export function NotesDashboard() {
                           placeholder="https://exemplo.com/imagem.png"
                           value={imageUrl}
                           onChange={(e) => setImageUrl(e.target.value)}
-                          className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-3.5 py-2 text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-white/20"
+                          className="w-full bg-surface border border-white/[0.08] rounded-xl px-3.5 py-2 text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-white/20"
                         />
                       ) : (
                         <div className="flex items-center gap-3">
@@ -800,7 +818,7 @@ export function NotesDashboard() {
                           <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="flex-1 bg-[#111113] border border-white/[0.08] hover:border-white/[0.16] rounded-xl px-3.5 py-2.5 text-xs text-zinc-300 text-left flex items-center justify-between gap-2 transition-colors"
+                            className="flex-1 bg-surface border border-white/[0.08] hover:border-white/[0.16] rounded-xl px-3.5 py-2.5 text-xs text-zinc-300 text-left flex items-center justify-between gap-2 transition-colors"
                           >
                             <span className="truncate">
                               {selectedFile
@@ -854,7 +872,7 @@ export function NotesDashboard() {
                   )}
                 </div>
 
-                <div className="px-4 sm:px-6 py-3.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="px-4 sm:px-6 py-3.5 border-t border-white/[0.06] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-zinc-500 mr-1">Etiqueta:</span>
                     {NOTE_COLORS.map((c) => (
@@ -864,7 +882,7 @@ export function NotesDashboard() {
                         onClick={() => setSelectedColor(c.id)}
                         className={`w-5 h-5 rounded-full ${c.dot} transition-transform ${
                           selectedColor === c.id
-                            ? "ring-2 ring-white ring-offset-2 ring-offset-[#111113] scale-110"
+                            ? "ring-2 ring-white ring-offset-2 ring-offset-surface scale-110"
                             : "opacity-60 hover:opacity-100"
                         }`}
                         title={c.label}
@@ -904,7 +922,7 @@ export function NotesDashboard() {
               /* VIEW / EDIT EXISTING NOTE */
               <SurfacePanel noPadding>
                 {/* Header */}
-                <div className="px-4 sm:px-6 py-3.5 border-b border-white/[0.06] flex items-center justify-between gap-3">
+                <div className="os-note-top px-4 sm:px-6 py-3.5 border-b border-white/[0.06] flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <button
                       type="button"
@@ -929,7 +947,7 @@ export function NotesDashboard() {
                       />
                       {getColorOption(isEditing ? editColor : selectedNote.color).label}
                     </span>
-                    <span className="text-xs text-zinc-500 truncate">
+                    <span className="os-note-date text-xs text-zinc-500">
                       {formatNoteDate(selectedNote.createdAt)}
                     </span>
                   </div>
@@ -989,12 +1007,17 @@ export function NotesDashboard() {
 
                 {/* Body */}
                 <div className="p-4 sm:p-6 space-y-5">
+                  <p className="os-note-date-small text-xs text-zinc-500">
+                    <span className={"size-2 rounded-full " + getColorOption(isEditing ? editColor : selectedNote.color).dot} />
+                    {getColorOption(isEditing ? editColor : selectedNote.color).label} · {formatNoteDate(selectedNote.createdAt)}
+                  </p>
                   {isEditing ? (
                     <>
                       <input
                         type="text"
                         placeholder="Título (opcional)"
                         value={editTitle}
+                        aria-label="Título da nota"
                         onChange={(e) => setEditTitle(e.target.value)}
                         className="w-full bg-transparent text-lg sm:text-xl font-semibold text-white placeholder:text-zinc-600 focus:outline-none pb-3 border-b border-white/[0.06]"
                       />
@@ -1012,6 +1035,7 @@ export function NotesDashboard() {
                           ref={editTextareaRef}
                           placeholder="Conteúdo da nota..."
                           value={editContent}
+                          aria-label="Conteúdo da nota"
                           onChange={(e) => setEditContent(e.target.value)}
                           onKeyDown={(e) =>
                             handleListEnter(e, editContent, setEditContent)
@@ -1023,14 +1047,15 @@ export function NotesDashboard() {
                   ) : (
                     <>
                       {selectedNote.title?.trim() && (
-                        <h2 className="text-xl sm:text-2xl font-semibold text-white tracking-tight">
+                        <h2 className="text-xl sm:text-2xl font-semibold text-white tracking-tight wrap-anywhere">
                           {selectedNote.title}
                         </h2>
                       )}
 
                       {selectedNote.imageUrl && (
                         <SafeAttachmentImage
-                          key={selectedNote.imageUrl}
+                          key={selectedNote.id + selectedNote.imageUrl}
+                          id={selectedNote.id}
                           src={selectedNote.imageUrl}
                           alt={selectedNote.title || "Anexo da nota"}
                         />
@@ -1051,7 +1076,7 @@ export function NotesDashboard() {
 
                 {/* Edit Footer */}
                 {isEditing && (
-                  <div className="px-4 sm:px-6 py-3.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="px-4 sm:px-6 py-3.5 border-t border-white/[0.06] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-zinc-500 mr-1">Etiqueta:</span>
                       {NOTE_COLORS.map((c) => (
@@ -1061,7 +1086,7 @@ export function NotesDashboard() {
                           onClick={() => setEditColor(c.id)}
                           className={`w-5 h-5 rounded-full ${c.dot} transition-transform ${
                             editColor === c.id
-                              ? "ring-2 ring-white ring-offset-2 ring-offset-[#111113] scale-110"
+                              ? "ring-2 ring-white ring-offset-2 ring-offset-surface scale-110"
                               : "opacity-60 hover:opacity-100"
                           }`}
                           title={c.label}
@@ -1093,8 +1118,12 @@ export function NotesDashboard() {
                   </div>
                 )}
               </SurfacePanel>
+            ) : isLoading ? (
+              <p role="status" className="text-zinc-400 p-4">Abrindo nota…</p>
+            ) : !twoPanes ? (
+              <EmptyState icon={<Notebook size={20} />} title="Nota indisponível"
+                action={<button className="os-primary" onClick={() => setMobileShowEditor(false)}>Voltar para lista</button>} />
             ) : (
-              /* NO SELECTION STATE (DESKTOP) */
               <EmptyState
                 icon={<Notebook className="w-5 h-5" />}
                 title="Selecione uma nota ou crie uma nova"
@@ -1106,28 +1135,20 @@ export function NotesDashboard() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-zinc-100 text-zinc-950 hover:bg-white text-xs font-semibold rounded-xl transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    Nova Nota
+                    Nova nota
                   </button>
                 }
               />
             )}
+            </Suspense>
           </div>
+          )}
         </div>
       </div>
 
       {/* DELETE CONFIRMATION MODAL */}
       {noteToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4">
-          <div className="bg-[#111113] border border-white/[0.08] rounded-2xl p-5 sm:p-6 max-w-sm w-full">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-9 h-9 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-4 h-4 text-red-400" />
-              </div>
-              <h3 className="text-base font-semibold text-white">
-                Excluir anotação?
-              </h3>
-            </div>
-
+        <Dialog title="Excluir anotação?" onClose={() => setNoteToDelete(null)}>
             <p className="text-xs sm:text-sm text-zinc-400 mb-5 leading-relaxed">
               Esta ação não pode ser desfeita. A nota será removida permanentemente.
             </p>
@@ -1153,8 +1174,7 @@ export function NotesDashboard() {
                 )}
               </button>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </>
   );

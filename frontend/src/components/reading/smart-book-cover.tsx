@@ -1,6 +1,4 @@
-"use client";
-
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BookOpen } from "lucide-react";
 import { sanitizeUrl } from "@/lib/security";
 
@@ -8,103 +6,50 @@ type SmartBookCoverProps = {
   url?: string | null;
   title: string;
   className?: string;
+  large?: boolean;
 };
 
-export const SmartBookCover = ({
-  url,
-  title,
-  className = "",
-}: SmartBookCoverProps) => {
-  const safeInitialUrl = sanitizeUrl(url);
-  const [src, setSrc] = useState<string | null>(safeInitialUrl);
-  const [error, setError] = useState(false);
+export function SmartBookCover({ url, ...props }: SmartBookCoverProps) {
+  const src = sanitizeUrl(url);
+  return <Cover key={src} url={src} {...props} />;
+}
 
-  useEffect(() => {
-    const validated = sanitizeUrl(url);
-    setError(false);
-
-    if (!validated) {
-      setSrc(null);
-      return;
-    }
-
-    let isMounted = true;
-
-    if (!validated.includes("google.com")) {
-      setSrc(validated);
-      return;
-    }
-
-    const tryZoom = async (zoomLevel: number): Promise<boolean> => {
-      return new Promise((resolve) => {
-        const candidate = validated.includes("zoom=")
-          ? validated.replace(/zoom=\d/, `zoom=${zoomLevel}`)
-          : `${validated}&zoom=${zoomLevel}`;
-
-        const safeCandidate = sanitizeUrl(candidate);
-        if (!safeCandidate) {
-          resolve(false);
-          return;
-        }
-
-        const img = new window.Image();
-        img.onload = () => {
-          if (!isMounted) return;
-          const isPlaceholder =
-            (img.naturalWidth === 575 && img.naturalHeight === 750) ||
-            (img.naturalWidth === 128 && img.naturalHeight === 128) ||
-            (img.naturalWidth <= 2 && img.naturalHeight <= 2);
-
-          if (isPlaceholder) {
-            resolve(false);
-          } else {
-            setSrc(safeCandidate);
-            resolve(true);
-          }
-        };
-        img.onerror = () => resolve(false);
-        img.src = safeCandidate;
-      });
-    };
-
-    const enhanceProgressively = async () => {
-      const success3 = await tryZoom(3);
-      if (success3 || !isMounted) return;
-
-      const success2 = await tryZoom(2);
-      if (success2 || !isMounted) return;
-
-      const success1 = await tryZoom(1);
-      if (success1 || !isMounted) return;
-
-      setError(true);
-    };
-
-    enhanceProgressively();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [url]);
-
-  if (error || !src) {
+function Cover({ url, title, className = "", large }: SmartBookCoverProps) {
+  const [zoom, setZoom] = useState(large ? 3 : 2);
+  if (!url || !zoom) {
+    const palette = ((title?.charCodeAt(0) || 0) + (title?.length ?? 0)) % 4;
     return (
-      <div
-        className={`${className} aspect-[2/3] flex items-center justify-center bg-zinc-900 border border-white/[0.06]`}
-      >
-        <BookOpen className="w-7 h-7 text-zinc-700" />
+      <div className={"os-cover-art aspect-[2/3] " + className} data-cover={palette}
+        role="img" aria-label={title ? "Sem capa para " + title : "Sem capa"}>
+        <BookOpen size={24} aria-hidden />
+        {large && <span>{title}</span>}
       </div>
     );
   }
 
+  // A single native lazy image. Retry smaller covers only when an actual
+  // visible Google Books image fails or returns a known placeholder.
+  const google = /^https?:\/\/([\w-]+\.)*google\.com\//i.test(url);
+  let src = url;
+  if (google) {
+    const candidate = new URL(url);
+    candidate.searchParams.set("zoom", String(zoom));
+    src = candidate.href;
+  }
+  const fallback = () => setZoom(google ? zoom - 1 : 0);
+
   return (
     <img
+      key={src}
       src={src}
       alt={title || "Capa do livro"}
       loading="lazy"
       decoding="async"
       className={className}
-      onError={() => setError(true)}
+      onError={fallback}
+      onLoad={google ? ({ currentTarget: { naturalWidth: w, naturalHeight: h } }) => {
+        if ((w === 575 && h === 750) || (w === 128 && h === 128) || (w <= 2 && h <= 2)) fallback();
+      } : undefined}
     />
   );
-};
+}

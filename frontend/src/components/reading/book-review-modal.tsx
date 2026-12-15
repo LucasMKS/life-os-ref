@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { readingApi } from "@/lib/api";
 import { SmartBookCover } from "@/components/reading/smart-book-cover";
@@ -20,23 +20,17 @@ interface BookReviewModalProps {
   } | null;
 }
 
-export function BookReviewModal({
-  isOpen,
-  onClose,
-  book,
-}: BookReviewModalProps) {
+export function BookReviewModal(props: BookReviewModalProps) {
+  if (!props.isOpen || !props.book) return null;
+  return <ReviewEditor key={props.book.id} {...props} />;
+}
+
+function ReviewEditor({ book, onClose }: BookReviewModalProps) {
   const queryClient = useQueryClient();
-  const [rating, setRating] = useState<number>(0);
+  const [rating, setRating] = useState<number>(book.rating ?? 0);
   const [hoveredRating, setHoveredRating] = useState<number>(0);
   const starsContainerRef = useRef<HTMLDivElement>(null);
-  const [review, setReview] = useState("");
-
-  useEffect(() => {
-    if (book) {
-      setRating(typeof book.rating === "number" ? book.rating : 0);
-      setReview(typeof book.review === "string" ? book.review : "");
-    }
-  }, [book]);
+  const [review, setReview] = useState(book.review ?? "");
 
   const rateMutation = useMutation({
     mutationFn: readingApi.rateBook,
@@ -87,7 +81,6 @@ export function BookReviewModal({
     });
   };
 
-  if (!isOpen || !book) return null;
 
   return (
     <div
@@ -98,7 +91,7 @@ export function BookReviewModal({
     >
       <div className="absolute inset-0 bg-black/80" onClick={onClose} />
 
-      <div className="relative w-full max-w-md bg-[#111113] border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col">
+      <div className="relative w-full max-w-md bg-surface border border-white/[0.08] rounded-2xl overflow-hidden flex flex-col">
         <div className="flex items-start justify-between p-5 border-b border-white/[0.06]">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-12 h-16 rounded-lg overflow-hidden shrink-0 border border-white/[0.08] bg-zinc-900">
@@ -241,7 +234,7 @@ export function BookReviewModal({
               value={review}
               onChange={(e) => setReview(e.target.value)}
               placeholder="Escreva suas impressões sobre a história..."
-              className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl p-3.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-white/25 transition-colors resize-none h-28"
+              className="w-full bg-canvas border border-white/[0.08] rounded-xl p-3.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-white/25 transition-colors resize-none h-28"
             />
           </div>
 

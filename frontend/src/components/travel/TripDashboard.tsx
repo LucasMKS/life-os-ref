@@ -1,12 +1,9 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { lazy, Suspense, useState, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Compass,
-  Clock,
-  X,
   ArrowLeft,
   AlertCircle,
 } from "lucide-react";
@@ -17,6 +14,9 @@ import {
   PlaceToVisit,
   ShoppingItem,
 } from "@/lib/types";
+import { Dialog } from "@/components/ui/dialog";
+import { TripForm } from "./TripForm";
+import { itineraryDays } from "./trip-dates";
 import { TripHeader } from "@/components/travel/TripHeader";
 import { TripTabsNav, TravelTabType } from "@/components/travel/TripTabsNav";
 import { TripItineraryTab } from "@/components/travel/tabs/TripItineraryTab";
@@ -24,38 +24,62 @@ import { TripPlacesTab } from "@/components/travel/tabs/TripPlacesTab";
 import { TripShoppingTab } from "@/components/travel/tabs/TripShoppingTab";
 import { TripNotesTab } from "@/components/travel/tabs/TripNotesTab";
 import { TripTransportHotelTab } from "@/components/travel/tabs/TripTransportHotelTab";
-import { TripMapTab } from "@/components/travel/tabs/TripMapTab";
+const TripMapTab = lazy(() => import("./tabs/TripMapTab").then(m => ({ default: m.TripMapTab })));
 import { SurfacePanel, EmptyState } from "@/components/ui/page-shell";
 import { toast } from "sonner";
+
+// Parse JSON collections safely
+const parseJsonCollection = <T,>(rawInput: unknown): T[] => {
+  if (!rawInput) return [];
+  try {
+    let current: any = rawInput;
+    if (typeof current === "string") {
+      try {
+        current = JSON.parse(current);
+      } catch {}
+    }
+    if (typeof current === "string") {
+      try {
+        current = JSON.parse(current);
+      } catch {}
+    }
+    if (current && typeof current === "object" && !Array.isArray(current)) {
+      for (const key of Object.keys(current)) {
+        const val = current[key];
+        if (Array.isArray(val)) return val;
+        if (typeof val === "string") {
+          try {
+            const inner = JSON.parse(val);
+            if (Array.isArray(inner)) return inner;
+          } catch {}
+        }
+      }
+    }
+    return Array.isArray(current) ? current : [];
+  } catch {
+    return [];
+  }
+};
 
 interface TripDashboardProps {
   tripId: number;
 }
 
 export function TripDashboard({ tripId }: TripDashboardProps) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<TravelTabType>("itinerary");
 
   // Modals state
   const [isTripModalOpen, setIsTripModalOpen] = useState(false);
-  const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
-  const [isSavingTrip, setIsSavingTrip] = useState(false);
+  const [activityError, setActivityError] = useState("");
 
   const [isActivityModalOpen, setIsActivityModalOpen] = useState(false);
   const [editingActivity, setEditingActivity] = useState<ItineraryItem | null>(null);
   const [isSavingActivity, setIsSavingActivity] = useState(false);
 
   // Active day string in Itinerary
-  const [selectedDayStr, setSelectedDayStr] = useState<string | null>(null);
-
-  // Form states - Trip
-  const [tripDestination, setTripDestination] = useState("");
-  const [tripStartDate, setTripStartDate] = useState("");
-  const [tripEndDate, setTripEndDate] = useState("");
-  const [tripFlightInfo, setTripFlightInfo] = useState("");
-  const [tripHotelInfo, setTripHotelInfo] = useState("");
-  const [tripNotes, setTripNotes] = useState("");
+  const [chosenDay, setSelectedDayStr] = useState<string | null>(null);
 
   // Form states - Activity
   const [actTitle, setActTitle] = useState("");
@@ -66,16 +90,6 @@ export function TripDashboard({ tripId }: TripDashboardProps) {
   const [actNotes, setActNotes] = useState("");
   const [actLat, setActLat] = useState("");
   const [actLng, setActLng] = useState("");
-
-  // Weather state
-  const [weather, setWeather] = useState<{
-    temp: number;
-    windSpeed: number;
-    humidity: number;
-    condition: string;
-    icon: string;
-  } | null>(null);
-  const [loadingWeather, setLoadingWeather] = useState(false);
 
   // Fetch Trip Details
   const {
@@ -88,220 +102,17 @@ export function TripDashboard({ tripId }: TripDashboardProps) {
     enabled: !!tripId && !isNaN(tripId),
   });
 
-  // Parse JSON collections safely
-  const parseJsonCollection = <T,>(rawInput: unknown): T[] => {
-    if (!rawInput) return [];
-    try {
-      let current: any = rawInput;
-      if (typeof current === "string") {
-        try {
-          current = JSON.parse(current);
-        } catch {}
-      }
-      if (typeof current === "string") {
-        try {
-          current = JSON.parse(current);
-        } catch {}
-      }
-      if (current && typeof current === "object" && !Array.isArray(current)) {
-        for (const key of Object.keys(current)) {
-          const val = current[key];
-          if (Array.isArray(val)) return val;
-          if (typeof val === "string") {
-            try {
-              const inner = JSON.parse(val);
-              if (Array.isArray(inner)) return inner;
-            } catch {}
-          }
-        }
-      }
-      return Array.isArray(current) ? current : [];
-    } catch {
-      return [];
-    }
-  };
+  const places = tripDetails?.placesJson ?? (tripDetails as any)?.places_json;
+  const shopping = tripDetails?.shoppingJson ?? (tripDetails as any)?.shopping_json;
+  const placesList = useMemo(() => parseJsonCollection<PlaceToVisit>(places), [places]);
+  const shoppingList = useMemo(() => parseJsonCollection<ShoppingItem>(shopping), [shopping]);
 
-  const placesList: PlaceToVisit[] = useMemo(() => {
-    return parseJsonCollection<PlaceToVisit>(
-      tripDetails?.placesJson ?? (tripDetails as any)?.places_json
-    );
-  }, [tripDetails?.placesJson, (tripDetails as any)?.places_json]);
-
-  const shoppingList: ShoppingItem[] = useMemo(() => {
-    return parseJsonCollection<ShoppingItem>(
-      tripDetails?.shoppingJson ?? (tripDetails as any)?.shopping_json
-    );
-  }, [tripDetails?.shoppingJson, (tripDetails as any)?.shopping_json]);
-
-  // Trip Days Range
-  const tripDays = useMemo(() => {
-    if (!tripDetails?.startDate || !tripDetails?.endDate) return [];
-    const startClean = tripDetails.startDate.split("T")[0];
-    const endClean = tripDetails.endDate.split("T")[0];
-    const start = new Date(`${startClean}T00:00:00`);
-    const end = new Date(`${endClean}T00:00:00`);
-    if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) return [];
-
-    const days: string[] = [];
-    const current = new Date(start);
-    let safety = 0;
-    while (current <= end && safety < 180) {
-      days.push(current.toISOString().split("T")[0]);
-      current.setDate(current.getDate() + 1);
-      safety += 1;
-    }
-    return days;
-  }, [tripDetails?.startDate, tripDetails?.endDate]);
-
-  // Auto-select first day when trip opens
-  useEffect(() => {
-    if (tripDays.length > 0) {
-      if (!selectedDayStr || !tripDays.includes(selectedDayStr)) {
-        setSelectedDayStr(tripDays[0]);
-      }
-    } else {
-      setSelectedDayStr(null);
-    }
-  }, [tripDays, selectedDayStr]);
-
-  // Fetch Weather
-  useEffect(() => {
-    const dest = tripDetails?.destination || "";
-    if (!dest) {
-      setWeather(null);
-      return;
-    }
-
-    let active = true;
-    async function fetchWeather() {
-      setLoadingWeather(true);
-      try {
-        const geoRes = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(dest)}&limit=1`
-        );
-        const geoData = await geoRes.json();
-        if (!active) return;
-
-        if (Array.isArray(geoData) && geoData.length > 0) {
-          const lat = parseFloat(geoData[0].lat);
-          const lon = parseFloat(geoData[0].lon);
-
-          if (!isNaN(lat) && !isNaN(lon)) {
-            const weatherRes = await fetch(
-              `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`
-            );
-            const weatherData = await weatherRes.json();
-            if (!active) return;
-
-            if (weatherData && weatherData.current_weather) {
-              const cur = weatherData.current_weather;
-              const code = cur.weathercode;
-
-              let condition = "Limpo";
-              let icon = "☀️";
-              if (code === 0) { condition = "Céu Limpo"; icon = "☀️"; }
-              else if (code >= 1 && code <= 3) { condition = "Parcialmente Nublado"; icon = "⛅"; }
-              else if (code >= 45 && code <= 48) { condition = "Nevoeiro"; icon = "🌫️"; }
-              else if (code >= 51 && code <= 55) { condition = "Garoa"; icon = "🌦️"; }
-              else if (code >= 61 && code <= 65) { condition = "Chuva"; icon = "🌧️"; }
-              else if (code >= 71 && code <= 77) { condition = "Neve"; icon = "❄️"; }
-              else if (code >= 80 && code <= 82) { condition = "Pancadas de Chuva"; icon = "🌧️"; }
-              else if (code >= 95 && code <= 99) { condition = "Tempestade"; icon = "⛈️"; }
-
-              setWeather({
-                temp: cur.temperature,
-                windSpeed: cur.windspeed,
-                humidity: 60,
-                condition,
-                icon,
-              });
-            }
-          }
-        }
-      } catch {
-        // Silently degrade weather widget
-      } finally {
-        if (active) setLoadingWeather(false);
-      }
-    }
-
-    fetchWeather();
-    return () => {
-      active = false;
-    };
-  }, [tripDetails?.destination]);
+  const start = tripDetails?.startDate;
+  const end = tripDetails?.endDate;
+  const tripDays = useMemo(() => itineraryDays(start, end), [start, end]);
+  const selectedDayStr = chosenDay && tripDays.includes(chosenDay) ? chosenDay : tripDays[0] ?? null;
 
   // Handlers - Trip CRUD
-  const handleOpenTripModal = (trip: Trip | null = null) => {
-    if (trip) {
-      setEditingTrip(trip);
-      setTripDestination(trip.destination || "");
-      setTripStartDate((trip.startDate || "").split("T")[0]);
-      setTripEndDate((trip.endDate || "").split("T")[0]);
-      setTripFlightInfo(trip.flightInfo || "");
-      setTripHotelInfo(trip.hotelInfo || "");
-      setTripNotes(trip.notes || "");
-    } else {
-      setEditingTrip(null);
-      setTripDestination("");
-      setTripStartDate("");
-      setTripEndDate("");
-      setTripFlightInfo("");
-      setTripHotelInfo("");
-      setTripNotes("");
-    }
-    setIsTripModalOpen(true);
-  };
-
-  const handleSaveTrip = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedDest = tripDestination.trim();
-    const start = tripStartDate.split("T")[0];
-    const end = tripEndDate.split("T")[0];
-
-    if (!trimmedDest || !start || !end) {
-      toast.error("Por favor, preencha o destino e as datas.");
-      return;
-    }
-
-    if (end < start) {
-      toast.error("A data de volta não pode ser anterior à data de ida.");
-      return;
-    }
-
-    setIsSavingTrip(true);
-    try {
-      const payload = {
-        destination: trimmedDest,
-        startDate: start,
-        endDate: end,
-        flightInfo: tripFlightInfo.trim(),
-        hotelInfo: tripHotelInfo.trim(),
-        notes: tripNotes.trim(),
-        checklistJson: editingTrip?.checklistJson,
-        placesJson: editingTrip?.placesJson,
-        shoppingJson: editingTrip?.shoppingJson,
-        tasksJson: editingTrip?.tasksJson,
-      };
-
-      if (editingTrip) {
-        await travelApi.updateTrip(editingTrip.id, payload);
-        toast.success("Viagem atualizada com sucesso!");
-      } else {
-        await travelApi.createTrip(payload);
-        toast.success("Nova viagem criada!");
-      }
-
-      queryClient.invalidateQueries({ queryKey: ["trips"] });
-      queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-      setIsTripModalOpen(false);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Erro ao salvar viagem");
-    } finally {
-      setIsSavingTrip(false);
-    }
-  };
-
   const handleDeleteTrip = async (id: number) => {
     if (!confirm("Tem certeza que deseja excluir esta viagem?")) return;
 
@@ -309,7 +120,7 @@ export function TripDashboard({ tripId }: TripDashboardProps) {
       await travelApi.deleteTrip(id);
       toast.success("Viagem excluída.");
       queryClient.invalidateQueries({ queryKey: ["trips"] });
-      router.push("/travel");
+      navigate("/travel");
     } catch {
       toast.error("Erro ao deletar viagem.");
     }
@@ -339,14 +150,16 @@ export function TripDashboard({ tripId }: TripDashboardProps) {
       setActLat("");
       setActLng("");
     }
+    setActivityError("");
     setIsActivityModalOpen(true);
   };
 
   const handleSaveActivity = async (e: React.FormEvent) => {
     e.preventDefault();
+    setActivityError("");
     const trimmedTitle = actTitle.trim();
     if (!trimmedTitle || !actDateTime || !tripId) {
-      toast.error("O título e a data/hora são obrigatórios.");
+      setActivityError("Informe o título, a data e a hora da atividade.");
       return;
     }
 
@@ -376,9 +189,11 @@ export function TripDashboard({ tripId }: TripDashboardProps) {
       }
 
       queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
+      queryClient.invalidateQueries({ queryKey: ["trips"] });
+      setSelectedDayStr(actDateTime.split("T")[0]);
       setIsActivityModalOpen(false);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Erro ao salvar atividade");
+    } catch {
+      setActivityError("Não foi possível salvar a atividade. Confira os dados e tente novamente.");
     } finally {
       setIsSavingActivity(false);
     }
@@ -416,152 +231,52 @@ export function TripDashboard({ tripId }: TripDashboardProps) {
     setActDateTime(defaultTimeStr);
     setActLat("");
     setActLng("");
+    setActivityError("");
     setIsActivityModalOpen(true);
   };
 
   // Handlers - Persistence for Collections
-  const handleSavePlaces = async (updated: PlaceToVisit[]) => {
-    if (!tripDetails) return;
-    const placesJsonStr = JSON.stringify(updated);
+  // Serialize writes for one trip. Send only the edited field and never
+  // replace the other tabs with a snapshot from an earlier request.
+  type TripField = "notes" | "placesJson" | "shoppingJson";
+  const { mutateAsync: saveField } = useMutation({
+    scope: { id: "travel-" + tripId },
+    mutationFn: ({ field, value }: { field: TripField; value: string }) => {
+      if (field === "notes") return travelApi.updateNotes(tripId, value);
+      if (field === "placesJson") return travelApi.updatePlaces(tripId, value);
+      return travelApi.updateShopping(tripId, value);
+    },
+    onSuccess: (_, { field, value }) => {
+      queryClient.setQueryData<Trip[]>(["trips"], trips =>
+        Array.isArray(trips) ? trips.map(trip => trip.id === tripId ? { ...trip, [field]: value } : trip) : trips);
+    },
+  });
 
-    queryClient.setQueryData<Trip>(["trip", tripId], (old) => {
-      if (!old) return old;
-      const next = { ...old, placesJson: placesJsonStr };
-      (next as any).places_json = placesJsonStr;
-      return next;
-    });
-
+  const saveList = async (field: "placesJson" | "shoppingJson", value: string) => {
+    const key = ["trip", tripId];
+    queryClient.setQueryData<Trip>(key, old => old && { ...old, [field]: value });
     try {
-      let updatedTrip: Trip | null = null;
-      try {
-        const payload = {
-          destination: tripDetails.destination,
-          startDate: (tripDetails.startDate || "").split("T")[0],
-          endDate: (tripDetails.endDate || "").split("T")[0],
-          flightInfo: tripDetails.flightInfo || "",
-          hotelInfo: tripDetails.hotelInfo || "",
-          notes: tripDetails.notes || "",
-          checklistJson: tripDetails.checklistJson ?? (tripDetails as any)?.checklist_json ?? "",
-          placesJson: placesJsonStr,
-          shoppingJson: tripDetails.shoppingJson ?? (tripDetails as any)?.shopping_json ?? "",
-          tasksJson: tripDetails.tasksJson ?? (tripDetails as any)?.tasks_json ?? "",
-        };
-        updatedTrip = await travelApi.updateTrip(tripId, payload);
-      } catch {
-        updatedTrip = await travelApi.updatePlaces(tripId, placesJsonStr);
-      }
-
-      if (updatedTrip) {
-        const normalized = {
-          ...tripDetails,
-          ...updatedTrip,
-          placesJson: updatedTrip.placesJson || placesJsonStr,
-        };
-        (normalized as any).places_json = (updatedTrip as any).places_json || placesJsonStr;
-        queryClient.setQueryData(["trip", tripId], normalized);
-      }
-      queryClient.invalidateQueries({ queryKey: ["trips"] });
-      toast.success("Lugares atualizados com sucesso!");
-    } catch (err: any) {
-      queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-      toast.error(err?.response?.data?.message || "Erro ao salvar lugares");
+      await saveField({ field, value });
+    } catch {
+      const current = queryClient.getQueryData<Trip>(key);
+      if (current?.[field] === value) queryClient.invalidateQueries({ queryKey: key });
+      toast.error(field === "placesJson" ? "Erro ao salvar lugares." : "Erro ao salvar a lista de compras.");
     }
   };
-
-  const handleSaveShopping = async (updated: ShoppingItem[]) => {
-    if (!tripDetails) return;
-    const shoppingJsonStr = JSON.stringify(updated);
-
-    queryClient.setQueryData<Trip>(["trip", tripId], (old) => {
-      if (!old) return old;
-      const next = { ...old, shoppingJson: shoppingJsonStr };
-      (next as any).shopping_json = shoppingJsonStr;
-      return next;
-    });
-
-    try {
-      let updatedTrip: Trip | null = null;
-      try {
-        const payload = {
-          destination: tripDetails.destination,
-          startDate: (tripDetails.startDate || "").split("T")[0],
-          endDate: (tripDetails.endDate || "").split("T")[0],
-          flightInfo: tripDetails.flightInfo || "",
-          hotelInfo: tripDetails.hotelInfo || "",
-          notes: tripDetails.notes || "",
-          checklistJson: tripDetails.checklistJson ?? (tripDetails as any)?.checklist_json ?? "",
-          placesJson: tripDetails.placesJson ?? (tripDetails as any)?.places_json ?? "",
-          shoppingJson: shoppingJsonStr,
-          tasksJson: tripDetails.tasksJson ?? (tripDetails as any)?.tasks_json ?? "",
-        };
-        updatedTrip = await travelApi.updateTrip(tripId, payload);
-      } catch {
-        updatedTrip = await travelApi.updateShopping(tripId, shoppingJsonStr);
-      }
-
-      if (updatedTrip) {
-        const normalized = {
-          ...tripDetails,
-          ...updatedTrip,
-          shoppingJson: updatedTrip.shoppingJson || shoppingJsonStr,
-        };
-        (normalized as any).shopping_json = (updatedTrip as any).shopping_json || shoppingJsonStr;
-        queryClient.setQueryData(["trip", tripId], normalized);
-      }
-      queryClient.invalidateQueries({ queryKey: ["trips"] });
-      toast.success("Lista de compras atualizada com sucesso!");
-    } catch (err: any) {
-      queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-      toast.error(err?.response?.data?.message || "Erro ao salvar lista de compras");
-    }
-  };
-
+  const handleSavePlaces = (updated: PlaceToVisit[]) => saveList("placesJson", JSON.stringify(updated));
+  const handleSaveShopping = (updated: ShoppingItem[]) => saveList("shoppingJson", JSON.stringify(updated));
   const handleSaveNotes = async (notes: string) => {
-    if (!tripDetails) return;
-
-    queryClient.setQueryData<Trip>(["trip", tripId], (old) => {
-      if (!old) return old;
-      return { ...old, notes };
-    });
-
-    try {
-      let updatedTrip: Trip | null = null;
-      try {
-        updatedTrip = await travelApi.updateTrip(tripId, {
-          destination: tripDetails.destination,
-          startDate: (tripDetails.startDate || "").split("T")[0],
-          endDate: (tripDetails.endDate || "").split("T")[0],
-          flightInfo: tripDetails.flightInfo || "",
-          hotelInfo: tripDetails.hotelInfo || "",
-          notes,
-          checklistJson: tripDetails.checklistJson ?? (tripDetails as any)?.checklist_json ?? "",
-          placesJson: tripDetails.placesJson ?? (tripDetails as any)?.places_json ?? "",
-          shoppingJson: tripDetails.shoppingJson ?? (tripDetails as any)?.shopping_json ?? "",
-          tasksJson: tripDetails.tasksJson ?? (tripDetails as any)?.tasks_json ?? "",
-        });
-      } catch {
-        updatedTrip = await travelApi.updateNotes(tripId, notes);
-      }
-
-      if (updatedTrip) {
-        queryClient.setQueryData(["trip", tripId], updatedTrip);
-      }
-      queryClient.invalidateQueries({ queryKey: ["trips"] });
-      toast.success("Anotações salvas com sucesso!");
-    } catch (err: any) {
-      queryClient.invalidateQueries({ queryKey: ["trip", tripId] });
-      toast.error(err?.response?.data?.message || "Erro ao salvar anotações");
-      throw err;
-    }
+    await saveField({ field: "notes", value: notes });
+    queryClient.setQueryData<Trip>(["trip", tripId], current => current && { ...current, notes });
   };
 
   // Loading state
   if (isLoadingDetails) {
     return (
       <div className="space-y-5">
-        <div className="h-44 rounded-2xl bg-[#111113] animate-pulse border border-white/[0.06]" />
-        <div className="h-11 w-full max-w-md rounded-xl bg-[#111113] animate-pulse border border-white/[0.06]" />
-        <div className="h-96 rounded-2xl bg-[#111113] animate-pulse border border-white/[0.06]" />
+        <div className="h-44 rounded-2xl bg-surface animate-pulse border border-white/[0.06]" />
+        <div className="h-11 w-full max-w-md rounded-xl bg-surface animate-pulse border border-white/[0.06]" />
+        <div className="h-96 rounded-2xl bg-surface animate-pulse border border-white/[0.06]" />
       </div>
     );
   }
@@ -577,7 +292,7 @@ export function TripDashboard({ tripId }: TripDashboardProps) {
           action={
             <button
               type="button"
-              onClick={() => router.push("/travel")}
+              onClick={() => navigate("/travel")}
               className="inline-flex items-center gap-2 bg-zinc-100 text-zinc-950 hover:bg-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
             >
               <ArrowLeft size={14} />
@@ -594,10 +309,8 @@ export function TripDashboard({ tripId }: TripDashboardProps) {
       {/* Top Header */}
       <TripHeader
         trip={tripDetails}
-        weather={weather}
-        loadingWeather={loadingWeather}
-        onBack={() => router.push("/travel")}
-        onEdit={() => handleOpenTripModal(tripDetails)}
+        onBack={() => navigate("/travel")}
+        onEdit={() => setIsTripModalOpen(true)}
         onDelete={() => handleDeleteTrip(tripDetails.id)}
       />
 
@@ -620,6 +333,7 @@ export function TripDashboard({ tripId }: TripDashboardProps) {
           {activeTab === "itinerary" && (
             <TripItineraryTab
               trip={tripDetails}
+              tripDays={tripDays}
               selectedDayStr={selectedDayStr}
               onSelectDay={(day) => setSelectedDayStr(day)}
               onOpenActivityModal={(act) => handleOpenActivityModal(act)}
@@ -643,298 +357,142 @@ export function TripDashboard({ tripId }: TripDashboardProps) {
             />
           )}
 
-          {activeTab === "notes" && (
-            <TripNotesTab
-              notes={tripDetails.notes || ""}
-              onSaveNotes={handleSaveNotes}
-            />
-          )}
+          <TripNotesTab key={tripId} visible={activeTab === "notes"}
+            notes={tripDetails.notes || ""} onSaveNotes={handleSaveNotes} />
 
           {activeTab === "transport" && (
             <TripTransportHotelTab
               trip={tripDetails}
-              onEditTrip={() => handleOpenTripModal(tripDetails)}
+              onEditTrip={() => setIsTripModalOpen(true)}
             />
           )}
 
           {activeTab === "map" && (
+            <Suspense fallback={<p role="status" className="p-6 text-zinc-400">Carregando mapa…</p>}>
             <TripMapTab
               trip={tripDetails}
               items={tripDetails.itinerary || []}
               places={placesList}
             />
+            </Suspense>
           )}
         </div>
       </SurfacePanel>
 
-      {/* ========================================================
-         MODAL: EDITAR VIAGEM
-         ======================================================== */}
-      {isTripModalOpen && (
-        <div
-          className="fixed inset-0 z-[150] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            onClick={() => setIsTripModalOpen(false)}
-            className="absolute inset-0 bg-black/80"
-          />
-          <div className="relative w-full max-w-xl bg-[#111113] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-2xl z-10 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-white/[0.06] mb-5">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Compass className="text-zinc-400" size={18} />
-                {editingTrip ? "Editar Viagem" : "Nova Viagem"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsTripModalOpen(false)}
-                className="text-zinc-500 hover:text-white p-1 rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
-                aria-label="Fechar modal"
-              >
-                <X size={18} />
-              </button>
-            </div>
+      {isTripModalOpen && <TripForm editingTrip={tripDetails} onClose={() => setIsTripModalOpen(false)} />}
 
-            <form onSubmit={handleSaveTrip} className="space-y-4">
-              <div>
-                <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                  Destino da Viagem *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={tripDestination}
-                  onChange={(e) => setTripDestination(e.target.value)}
-                  placeholder="Ex: Tóquio, Paris, Santiago, Nova York..."
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                    Data de Ida *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={tripStartDate}
-                    onChange={(e) => setTripStartDate(e.target.value)}
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-white/25 transition-colors"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                    Data de Volta *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={tripEndDate}
-                    onChange={(e) => setTripEndDate(e.target.value)}
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-white/25 transition-colors"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                  Voo & Transporte (Opcional)
-                </label>
-                <textarea
-                  value={tripFlightInfo}
-                  onChange={(e) => setTripFlightInfo(e.target.value)}
-                  placeholder="Ex: Voo LA-8084 GRU -> JFK, Localizador: AB12CD"
-                  rows={2}
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                  Hotel & Hospedagem (Opcional)
-                </label>
-                <textarea
-                  value={tripHotelInfo}
-                  onChange={(e) => setTripHotelInfo(e.target.value)}
-                  placeholder="Ex: Grand Hotel Shinjuku, Check-in: 15h"
-                  rows={2}
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                  Notas Gerais
-                </label>
-                <textarea
-                  value={tripNotes}
-                  onChange={(e) => setTripNotes(e.target.value)}
-                  placeholder="Dicas de câmbio, regras da alfândega, etc."
-                  rows={2}
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors resize-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2.5 pt-4 border-t border-white/[0.06]">
-                <button
-                  type="button"
-                  onClick={() => setIsTripModalOpen(false)}
-                  className="bg-white/[0.05] text-zinc-200 border border-white/[0.08] hover:bg-white/[0.1] font-medium px-4 py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingTrip}
-                  className="bg-zinc-100 text-zinc-950 hover:bg-white disabled:opacity-50 font-semibold px-5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
-                >
-                  {isSavingTrip ? "Salvando..." : "Salvar Viagem"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================
-         MODAL: NOVA / EDITAR ATIVIDADE NO ROTEIRO
-         ======================================================== */}
       {isActivityModalOpen && (
-        <div
-          className="fixed inset-0 z-[150] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            onClick={() => setIsActivityModalOpen(false)}
-            className="absolute inset-0 bg-black/80"
-          />
-          <div className="relative w-full max-w-xl bg-[#111113] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-2xl z-10 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-white/[0.06] mb-5">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Clock className="text-zinc-400" size={18} />
-                {editingActivity ? "Editar Atividade" : "Adicionar Atividade no Roteiro"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsActivityModalOpen(false)}
-                className="text-zinc-500 hover:text-white p-1 rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
-                aria-label="Fechar modal"
-              >
-                <X size={18} />
-              </button>
+        <Dialog variant="form" title={editingActivity ? "Editar atividade" : "Adicionar atividade no roteiro"}
+          busy={isSavingActivity} onClose={() => setIsActivityModalOpen(false)}>
+          <form onSubmit={handleSaveActivity} className="space-y-4">
+            <div>
+              <label htmlFor="actTitle" className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
+                Título da Atividade *
+              </label>
+              <input id="actTitle"
+                type="text"
+                required
+                value={actTitle}
+                onChange={(e) => setActTitle(e.target.value)}
+                placeholder="Ex: Visita ao Museu, Almoço no Bistrô..."
+                className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
+              />
             </div>
 
-            <form onSubmit={handleSaveActivity} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                  Título da Atividade *
+                <label htmlFor="actDateTime" className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
+                  Data e Hora *
                 </label>
-                <input
-                  type="text"
+                <input id="actDateTime"
+                  type="datetime-local"
                   required
-                  value={actTitle}
-                  onChange={(e) => setActTitle(e.target.value)}
-                  placeholder="Ex: Visita ao Museu, Almoço no Bistrô..."
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
+                  value={actDateTime}
+                  onChange={(e) => setActDateTime(e.target.value)}
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-white/25 transition-colors"
                 />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                    Data e Hora *
-                  </label>
-                  <input
-                    type="datetime-local"
-                    required
-                    value={actDateTime}
-                    onChange={(e) => setActDateTime(e.target.value)}
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-white/25 transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                    Categoria
-                  </label>
-                  <select
-                    value={actCategory}
-                    onChange={(e) => setActCategory(e.target.value)}
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-white/25"
-                  >
-                    <option value="ATTRACTION">Passeio / Atração</option>
-                    <option value="FOOD">Gastronomia / Refeição</option>
-                    <option value="TRANSPORT">Transporte / Deslocamento</option>
-                    <option value="LODGING">Hospedagem / Check-in</option>
-                    <option value="SHOPPING">Compras</option>
-                    <option value="LEISURE">Lazer / Descanso</option>
-                    <option value="OTHER">Outro</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                    Nome do Local
-                  </label>
-                  <input
-                    type="text"
-                    value={actLocationName}
-                    onChange={(e) => setActLocationName(e.target.value)}
-                    placeholder="Ex: Museu do Louvre"
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                    Endereço
-                  </label>
-                  <input
-                    type="text"
-                    value={actAddress}
-                    onChange={(e) => setActAddress(e.target.value)}
-                    placeholder="Ex: Rue de Rivoli, 75001"
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
-                  />
-                </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
-                  Notas / Dicas de Acesso
+                <label htmlFor="actCategory" className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
+                  Categoria
                 </label>
-                <textarea
-                  value={actNotes}
-                  onChange={(e) => setActNotes(e.target.value)}
-                  placeholder="Dicas de transporte, ingressos, horários ideais..."
-                  rows={2}
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors resize-none"
+                <select id="actCategory"
+                  value={actCategory}
+                  onChange={(e) => setActCategory(e.target.value)}
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-white/25"
+                >
+                  <option value="ATTRACTION">Passeio / Atração</option>
+                  <option value="FOOD">Gastronomia / Refeição</option>
+                  <option value="TRANSPORT">Transporte / Deslocamento</option>
+                  <option value="LODGING">Hospedagem / Check-in</option>
+                  <option value="SHOPPING">Compras</option>
+                  <option value="LEISURE">Lazer / Descanso</option>
+                  <option value="OTHER">Outro</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label htmlFor="actLocationName" className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
+                  Nome do Local
+                </label>
+                <input id="actLocationName"
+                  type="text"
+                  value={actLocationName}
+                  onChange={(e) => setActLocationName(e.target.value)}
+                  placeholder="Ex: Museu do Louvre"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
                 />
               </div>
-
-              <div className="flex justify-end gap-2.5 pt-4 border-t border-white/[0.06]">
-                <button
-                  type="button"
-                  onClick={() => setIsActivityModalOpen(false)}
-                  className="bg-white/[0.05] text-zinc-200 border border-white/[0.08] hover:bg-white/[0.1] font-medium px-4 py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingActivity}
-                  className="bg-zinc-100 text-zinc-950 hover:bg-white disabled:opacity-50 font-semibold px-5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
-                >
-                  {isSavingActivity ? "Salvando..." : "Salvar Atividade"}
-                </button>
+              <div>
+                <label htmlFor="actAddress" className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
+                  Endereço
+                </label>
+                <input id="actAddress"
+                  type="text"
+                  value={actAddress}
+                  onChange={(e) => setActAddress(e.target.value)}
+                  placeholder="Ex: Rue de Rivoli, 75001"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
+                />
               </div>
-            </form>
-          </div>
-        </div>
+            </div>
+
+            <div>
+              <label htmlFor="actNotes" className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
+                Notas / Dicas de Acesso
+              </label>
+              <textarea id="actNotes"
+                value={actNotes}
+                onChange={(e) => setActNotes(e.target.value)}
+                placeholder="Dicas de transporte, ingressos, horários ideais..."
+                rows={2}
+                className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors resize-none"
+              />
+            </div>
+
+            {activityError && <p role="alert" className="os-form-error">{activityError}</p>}
+            <div className="os-form-actions flex justify-end gap-2.5 pt-4 border-t border-white/[0.06]">
+              <button
+                type="button"
+                disabled={isSavingActivity}
+                onClick={() => setIsActivityModalOpen(false)}
+                className="bg-white/[0.05] text-zinc-200 border border-white/[0.08] hover:bg-white/[0.1] font-medium px-4 py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingActivity}
+                className="bg-zinc-100 text-zinc-950 hover:bg-white disabled:opacity-50 font-semibold px-5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+              >
+                {isSavingActivity ? "Salvando..." : "Salvar Atividade"}
+              </button>
+            </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );

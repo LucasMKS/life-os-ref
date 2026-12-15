@@ -6,23 +6,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
-import org.springframework.lang.NonNull;
 import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import reactor.netty.http.client.HttpClient;
 
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Duration;
 
 @Configuration
 @SuppressWarnings("null")
-public class WebClientConfig implements WebMvcConfigurer {
+public class WebClientConfig {
 
-    @Value("${app.upload.dir:uploads}")
-    private String uploadDir;
 
     private static WebClient.Builder timeoutBuilder() {
         HttpClient httpClient = HttpClient.create()
@@ -143,15 +136,5 @@ public class WebClientConfig implements WebMvcConfigurer {
     @Bean
     public WebClient lmsRatingWebClient(@Value("${app.lmsrating-url:http://lmsrating:8082}") String baseUrl) {
         return timeoutBuilder().baseUrl(baseUrl).build();
-    }
-
-    // --- Serve static uploaded note images ---
-    @Override
-    public void addResourceHandlers(@NonNull ResourceHandlerRegistry registry) {
-        Path uploadPath = Paths.get(uploadDir);
-        String absolutePath = uploadPath.toFile().getAbsolutePath();
-
-        registry.addResourceHandler("/api/v1/notes/uploads/**")
-                .addResourceLocations("file:" + absolutePath + "/");
     }
 }

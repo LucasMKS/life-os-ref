@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocalDate } from "@/lib/hooks/use-clock";
+import { getLocalDateString } from "@/lib/date-utils";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Award, Flame, Gamepad2, Zap } from "lucide-react";
@@ -28,7 +30,7 @@ function GameCoverThumb({ appId, alt }: { appId?: number | string; alt: string }
 
   if (!coverUrl || failed) {
     return (
-      <div className="w-20 h-12 rounded-xl bg-[#09090b] border border-white/[0.06] flex items-center justify-center text-zinc-600 shrink-0">
+      <div className="w-20 h-12 rounded-xl bg-canvas border border-white/[0.06] flex items-center justify-center text-zinc-600 shrink-0">
         <Gamepad2 className="w-4 h-4" />
       </div>
     );
@@ -41,12 +43,13 @@ function GameCoverThumb({ appId, alt }: { appId?: number | string; alt: string }
       loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
-      className="w-20 h-12 rounded-xl object-cover bg-[#09090b] border border-white/[0.06] shrink-0"
+      className="w-20 h-12 rounded-xl object-cover bg-canvas border border-white/[0.06] shrink-0"
     />
   );
 }
 
 export function SteamTopInsights() {
+  const today = useLocalDate();
   const { data: profile } = useQuery({
     queryKey: ["steam-profile"],
     queryFn: gamingApi.getSteamProfile,
@@ -67,8 +70,6 @@ export function SteamTopInsights() {
 
   const insights = useMemo(() => {
     const stats = Array.isArray(playtimeStats) ? playtimeStats : [];
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
     const sevenDaysAgo = new Date(today);
     sevenDaysAgo.setDate(today.getDate() - 6);
 
@@ -83,13 +84,12 @@ export function SteamTopInsights() {
       return fromLibrary?.name ?? `App ${appId}`;
     };
 
+    const firstDay = getLocalDateString(sevenDaysAgo);
+    const lastDay = getLocalDateString(today);
     const weekTotals = new Map<number, number>();
     stats.forEach((log: { date?: string; appId?: number; minutesPlayed?: number }) => {
       if (!log?.date || log.appId == null) return;
-      const logDate = new Date(log.date);
-      if (Number.isNaN(logDate.getTime())) return;
-      logDate.setHours(0, 0, 0, 0);
-      if (logDate >= sevenDaysAgo && logDate <= today) {
+      if (log.date >= firstDay && log.date <= lastDay) {
         weekTotals.set(
           log.appId,
           (weekTotals.get(log.appId) ?? 0) + (log.minutesPlayed ?? 0)
@@ -97,7 +97,10 @@ export function SteamTopInsights() {
       }
     });
 
-    const topWeekly = [...weekTotals.entries()].sort((a, b) => b[1] - a[1])[0];
+    let topWeekly: [number, number] | undefined;
+    for (const entry of weekTotals) {
+      if (!topWeekly || entry[1] > topWeekly[1]) topWeekly = entry;
+    }
 
     const mostPlayed = topWeekly
       ? {
@@ -114,23 +117,20 @@ export function SteamTopInsights() {
     );
     let streak = 0;
     const cursor = new Date(today);
-    while (activeDates.has(cursor.toISOString().slice(0, 10))) {
+    while (activeDates.has(getLocalDateString(cursor))) {
       streak++;
       cursor.setDate(cursor.getDate() - 1);
     }
 
-    const allTimeTop =
-      games.length > 0
-        ? games
-            .slice()
-            .sort(
-              (a: { playtime_forever?: number }, b: { playtime_forever?: number }) =>
-                (b.playtime_forever ?? 0) - (a.playtime_forever ?? 0)
-            )[0]
-        : null;
+    let allTimeTop = null;
+    for (const game of games) {
+      if (!allTimeTop || (game.playtime_forever ?? 0) > (allTimeTop.playtime_forever ?? 0)) {
+        allTimeTop = game;
+      }
+    }
 
     return { mostPlayed, streak, allTimeTop };
-  }, [library, playtimeStats]);
+  }, [library, playtimeStats, today]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useEffectEvent, useRef } from "react";
 import {
   FileText,
   Save,
@@ -17,65 +17,48 @@ import { toast } from "sonner";
 
 interface TripNotesTabProps {
   notes?: string;
+  visible: boolean;
   onSaveNotes: (notes: string) => Promise<void>;
 }
 
-export function TripNotesTab({ notes = "", onSaveNotes }: TripNotesTabProps) {
-  const [content, setContent] = useState(notes || "");
+export function TripNotesTab({ notes = "", visible, onSaveNotes }: TripNotesTabProps) {
+  const [draft, setDraft] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [hasChanges, setHasChanges] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (!hasChanges) {
-      setContent(notes || "");
-    }
-  }, [notes, hasChanges]);
-
-  useEffect(() => {
-    if (!hasChanges) return;
-
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-
-    debounceTimerRef.current = setTimeout(async () => {
-      try {
-        setIsSaving(true);
-        await onSaveNotes(content);
-        setHasChanges(false);
-      } catch {
-        // Error handled by parent toast
-      } finally {
-        setIsSaving(false);
-      }
-    }, 2000);
-
-    return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-    };
-  }, [content, hasChanges, onSaveNotes]);
-
-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setContent(e.target.value);
-    setHasChanges(true);
-  };
+  const saving = useRef(false);
+  const content = draft ?? notes;
+  const hasChanges = draft !== null;
 
   const handleManualSave = async () => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    if (saving.current || draft === null) return;
+    saving.current = true;
+    setIsSaving(true);
+    setFailed(false);
     try {
-      setIsSaving(true);
-      await onSaveNotes(content);
-      setHasChanges(false);
-      toast.success("Anotações salvas com sucesso!");
+      await onSaveNotes(draft);
+      // Typing can continue while the previous version is in flight.
+      setDraft(latest => latest === draft ? null : latest);
     } catch {
-      toast.error("Não foi possível salvar as anotações.");
+      setFailed(true);
+      toast.error("Não foi possível salvar. O texto continua nas anotações da viagem.");
     } finally {
+      saving.current = false;
       setIsSaving(false);
     }
+  };
+  const autosave = useEffectEvent(handleManualSave);
+  useEffect(() => {
+    if (draft === null || isSaving || failed) return;
+    const timer = window.setTimeout(() => void autosave(), visible ? 2000 : 0);
+    return () => window.clearTimeout(timer);
+  }, [draft, isSaving, failed, visible]);
+
+  // Keep an unsaved draft across tabs without keeping the editor in the DOM.
+  if (!visible) return null;
+  const edit = (value: string) => {
+    setFailed(false);
+    setDraft(value);
   };
 
   const handleCopy = async () => {
@@ -91,11 +74,7 @@ export function TripNotesTab({ notes = "", onSaveNotes }: TripNotesTabProps) {
   };
 
   const insertSnippet = (snippet: string) => {
-    setContent((prev) => {
-      const separator = prev.trim() ? "\n\n" : "";
-      return prev + separator + snippet;
-    });
-    setHasChanges(true);
+    edit(content + (content.trim() ? "\n\n" : "") + snippet);
   };
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
@@ -214,17 +193,21 @@ export function TripNotesTab({ notes = "", onSaveNotes }: TripNotesTabProps) {
       </div>
 
       {/* Editor Container */}
-      <div className="relative rounded-2xl border border-white/[0.08] bg-[#09090b] overflow-hidden focus-within:border-white/25 transition-colors">
+      <div className="relative rounded-2xl border border-white/[0.08] bg-canvas overflow-hidden focus-within:border-white/25 transition-colors">
         <textarea
           value={content}
-          onChange={handleChange}
+          aria-label="Anotações da viagem"
+          onChange={event => edit(event.target.value)}
+          onBlur={event => {
+            if (event.relatedTarget?.closest("a[href]")) void handleManualSave();
+          }}
           rows={15}
           placeholder="Escreva livremente qualquer detalhe sobre sua viagem..."
           className="w-full bg-transparent p-4 sm:p-5 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none resize-y min-h-[300px] leading-relaxed font-sans"
         />
 
         {/* Footer Status Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-[#111113] border-t border-white/[0.06] text-[11px] text-zinc-500">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-surface border-t border-white/[0.06] text-[11px] text-zinc-500">
           <div className="flex items-center gap-3 font-mono">
             <span>{wordCount} palavras</span>
             <span>·</span>
@@ -234,6 +217,8 @@ export function TripNotesTab({ notes = "", onSaveNotes }: TripNotesTabProps) {
           <div className="flex items-center gap-2">
             {isSaving ? (
               <span className="text-zinc-300">Salvando alterações...</span>
+            ) : failed ? (
+              <span role="alert" className="text-red-300">Falha ao salvar. Tente novamente.</span>
             ) : hasChanges ? (
               <span className="text-zinc-400">Alterações pendentes (salvamento em 2s)</span>
             ) : (

@@ -21,8 +21,13 @@ import { ItineraryItem, Trip } from "@/lib/types";
 import { EmptyState } from "@/components/ui/page-shell";
 import { sanitizeUrl } from "@/lib/security";
 
+const dateLabel = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
+const weekdayLabel = new Intl.DateTimeFormat("pt-BR", { weekday: "short" });
+const timeLabel = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
 interface TripItineraryTabProps {
   trip: Trip;
+  tripDays: string[];
   selectedDayStr: string | null;
   onSelectDay: (dayStr: string) => void;
   onOpenActivityModal: (activity?: ItineraryItem | null) => void;
@@ -32,54 +37,38 @@ interface TripItineraryTabProps {
 
 export function TripItineraryTab({
   trip,
+  tripDays,
   selectedDayStr,
   onSelectDay,
   onOpenActivityModal,
   onToggleActivity,
   onDeleteActivity,
 }: TripItineraryTabProps) {
-  // Generate all days in date range safely
-  const tripDays = useMemo(() => {
-    if (!trip.startDate || !trip.endDate) return [];
-    const startClean = trip.startDate.split("T")[0];
-    const endClean = trip.endDate.split("T")[0];
-    const start = new Date(`${startClean}T00:00:00`);
-    const end = new Date(`${endClean}T00:00:00`);
-    if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) return [];
-
-    const days: string[] = [];
-    const current = new Date(start);
-    let safety = 0;
-    while (current <= end && safety < 180) {
-      days.push(current.toISOString().split("T")[0]);
-      current.setDate(current.getDate() + 1);
-      safety += 1;
+  // Index once per itinerary instead of scanning every activity for each day.
+  const activitiesByDay = useMemo(() => {
+    const byDay = new Map<string, ItineraryItem[]>();
+    for (const item of Array.isArray(trip.itinerary) ? trip.itinerary : []) {
+      if (!item?.dateTime) continue;
+      const key = item.dateTime.split("T")[0];
+      const list = byDay.get(key);
+      if (list) list.push(item);
+      else byDay.set(key, [item]);
     }
-    return days;
-  }, [trip.startDate, trip.endDate]);
+    return byDay;
+  }, [trip.itinerary]);
 
-  // Filter and sort activities chronologically for the selected day
   const filteredActivities = useMemo(() => {
-    if (!Array.isArray(trip.itinerary) || !selectedDayStr) return [];
-    return trip.itinerary
-      .filter((item) => {
-        if (!item?.dateTime) return false;
-        const itemDate = item.dateTime.split("T")[0];
-        return itemDate === selectedDayStr;
-      })
-      .sort((a, b) => (a.dateTime || "").localeCompare(b.dateTime || ""));
-  }, [trip.itinerary, selectedDayStr]);
+    const entries = selectedDayStr ? activitiesByDay.get(selectedDayStr) : undefined;
+    return entries ? [...entries].sort((a, b) => (a.dateTime || "").localeCompare(b.dateTime || "")) : [];
+  }, [activitiesByDay, selectedDayStr]);
 
   const formatTabDate = (dateStr: string, index: number) => {
     const d = new Date(`${dateStr}T00:00:00`);
     if (isNaN(d.getTime())) {
       return { label: dateStr, weekday: "", dayNum: index + 1 };
     }
-    const label = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-    const weekday = d
-      .toLocaleDateString("pt-BR", { weekday: "short" })
-      .toUpperCase()
-      .replace(".", "");
+    const label = dateLabel.format(d);
+    const weekday = weekdayLabel.format(d).toUpperCase().replace(".", "");
     return { label, weekday, dayNum: index + 1 };
   };
 
@@ -87,7 +76,7 @@ export function TripItineraryTab({
     if (!dateTime) return "--:--";
     const d = new Date(dateTime);
     if (isNaN(d.getTime())) return "--:--";
-    return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    return timeLabel.format(d);
   };
 
   const getCategoryConfig = (cat?: string) => {
@@ -161,18 +150,18 @@ export function TripItineraryTab({
           {tripDays.map((dayStr, idx) => {
             const active = selectedDayStr === dayStr;
             const { label, weekday, dayNum } = formatTabDate(dayStr, idx);
-            const countForDay =
-              trip.itinerary?.filter((i) => i.dateTime?.startsWith(dayStr)).length || 0;
+            const countForDay = activitiesByDay.get(dayStr)?.length ?? 0;
 
             return (
               <button
                 key={dayStr}
+                aria-pressed={active}
                 type="button"
                 onClick={() => onSelectDay(dayStr)}
                 className={`flex flex-col items-center min-w-[78px] py-2.5 px-3 rounded-xl border transition-colors cursor-pointer shrink-0 ${
                   active
                     ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
-                    : "bg-[#09090b] border-white/[0.06] text-zinc-400 hover:text-zinc-100 hover:border-white/[0.14]"
+                    : "bg-canvas border-white/[0.06] text-zinc-400 hover:text-zinc-100 hover:border-white/[0.14]"
                 }`}
               >
                 <span className="text-[10px] tracking-wider font-bold uppercase opacity-80">
@@ -232,8 +221,8 @@ export function TripItineraryTab({
                   key={item.id}
                   className={`group relative rounded-2xl border p-4 sm:p-5 transition-colors ${
                     isCompleted
-                      ? "bg-[#09090b] border-white/[0.04] opacity-65"
-                      : "bg-[#09090b] border-white/[0.06] hover:border-white/[0.14]"
+                      ? "bg-canvas border-white/[0.04] opacity-65"
+                      : "bg-canvas border-white/[0.06] hover:border-white/[0.14]"
                   }`}
                 >
                   {/* Timeline Bullet */}
@@ -244,7 +233,7 @@ export function TripItineraryTab({
                     className={`absolute -left-[31px] sm:-left-[39px] top-5 w-4 h-4 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
                       isCompleted
                         ? "bg-emerald-500 border-emerald-400 text-zinc-950"
-                        : "bg-[#111113] border-white/30 hover:border-white"
+                        : "bg-surface border-white/30 hover:border-white"
                     }`}
                   >
                     {isCompleted ? (
@@ -296,7 +285,7 @@ export function TripItineraryTab({
 
                       {/* Notes */}
                       {item.notes && (
-                        <div className="mt-3 bg-[#111113] border border-white/[0.05] p-3 rounded-xl text-xs text-zinc-300 flex items-start gap-2">
+                        <div className="mt-3 bg-surface border border-white/[0.05] p-3 rounded-xl text-xs text-zinc-300 flex items-start gap-2">
                           <FileText size={13} className="text-zinc-500 mt-0.5 shrink-0" />
                           <p className="whitespace-pre-wrap leading-relaxed">{item.notes}</p>
                         </div>

@@ -19,6 +19,10 @@ public final class UserContext {
     }
 
     public static String resolveUserId(String headerUserId) {
+        String contextUser = CURRENT_USER.get();
+        if (contextUser != null && !contextUser.isBlank()) {
+            return contextUser;
+        }
         if (headerUserId != null && !headerUserId.isBlank()
                 && !"undefined".equalsIgnoreCase(headerUserId)
                 && !"null".equalsIgnoreCase(headerUserId)
@@ -26,10 +30,6 @@ public final class UserContext {
                 && !"user".equalsIgnoreCase(headerUserId)) {
             return headerUserId;
         }
-        String contextUser = CURRENT_USER.get();
-        if (contextUser != null && !contextUser.isBlank()) {
-            return contextUser;
-        }
-        return (headerUserId != null && !headerUserId.isBlank()) ? headerUserId : null;
+        return null;
     }
 }

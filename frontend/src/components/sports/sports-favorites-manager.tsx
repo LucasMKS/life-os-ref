@@ -126,15 +126,11 @@ function SafeImage({
   fallbackText?: string;
   fallbackBg?: string;
 }) {
-  const [hasError, setHasError] = useState(false);
-
-  useEffect(() => {
-    setHasError(false);
-  }, [src]);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   const safeSrc = sanitizeUrl(src);
 
-  if (!safeSrc || hasError) {
+  if (!safeSrc || safeSrc === failedSrc) {
     const initials = fallbackText || (alt ? alt.substring(0, 2).toUpperCase() : "?");
     return (
       <div
@@ -154,7 +150,7 @@ function SafeImage({
       className={className}
       loading="lazy"
       decoding="async"
-      onError={() => setHasError(true)}
+      onError={() => setFailedSrc(safeSrc)}
     />
   );
 }
@@ -382,7 +378,7 @@ export function SportsFavoritesManager() {
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-16">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-[#111113] border border-white/[0.06] rounded-2xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-surface border border-white/[0.06] rounded-2xl">
         <div className="flex items-center gap-3.5">
           <Link
             to="/sports"
@@ -418,7 +414,7 @@ export function SportsFavoritesManager() {
 
       {/* Main Tabs (Categorias) + Search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none p-1 bg-[#111113] border border-white/[0.06] rounded-xl">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none p-1 bg-surface border border-white/[0.06] rounded-xl">
           <button
             onClick={() => handleSelectCategory("SOCCER")}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 ${
@@ -483,7 +479,7 @@ export function SportsFavoritesManager() {
               placeholder="Buscar qualquer time..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#111113] border border-white/[0.08] focus:border-white/20 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-zinc-500 outline-none transition-colors"
+              className="w-full bg-surface border border-white/[0.08] focus:border-white/20 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-zinc-500 outline-none transition-colors"
             />
             {searchQuery && (
               <button
@@ -502,7 +498,7 @@ export function SportsFavoritesManager() {
       {activeCategory === "FAVORITES" ? (
         <div className="space-y-6">
           {totalFavoritesCount === 0 ? (
-            <div className="py-16 text-center flex flex-col items-center justify-center gap-3 bg-[#111113] rounded-2xl border border-dashed border-white/[0.08] p-6">
+            <div className="py-16 text-center flex flex-col items-center justify-center gap-3 bg-surface rounded-2xl border border-dashed border-white/[0.08] p-6">
               <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-400">
                 <Star className="w-5 h-5" />
               </div>
@@ -533,7 +529,7 @@ export function SportsFavoritesManager() {
                     {preferences?.trackedLeagues?.map((league) => (
                       <div
                         key={league.league}
-                        className="flex items-center justify-between p-3 bg-[#111113] border border-white/[0.06] rounded-xl hover:border-white/[0.12] transition-colors"
+                        className="flex items-center justify-between p-3 bg-surface border border-white/[0.06] rounded-xl hover:border-white/[0.12] transition-colors"
                       >
                         <div className="flex items-center gap-3 min-w-0 pr-2">
                           <SafeImage
@@ -573,7 +569,7 @@ export function SportsFavoritesManager() {
                     {preferences?.trackedTeams?.map((team) => (
                       <div
                         key={`${team.sport}::${team.teamId}`}
-                        className="flex items-center justify-between p-3 bg-[#111113] border border-white/[0.06] rounded-xl hover:border-white/[0.12] transition-colors"
+                        className="flex items-center justify-between p-3 bg-surface border border-white/[0.06] rounded-xl hover:border-white/[0.12] transition-colors"
                       >
                         <div className="flex items-center gap-3 min-w-0 pr-2">
                           <SafeImage
@@ -624,7 +620,7 @@ export function SportsFavoritesManager() {
               <span className="text-xs">Buscando times...</span>
             </div>
           ) : globalSearchResults.length === 0 ? (
-            <div className="py-12 text-center bg-[#111113] rounded-2xl border border-white/[0.06]">
+            <div className="py-12 text-center bg-surface rounded-2xl border border-white/[0.06]">
               <p className="text-xs text-zinc-400">Nenhum time encontrado para esse termo.</p>
             </div>
           ) : (
@@ -638,7 +634,7 @@ export function SportsFavoritesManager() {
                     className={`flex items-center justify-between p-3 rounded-xl border transition-colors cursor-pointer ${
                       isTracked
                         ? "bg-white/[0.06] border-white/20"
-                        : "bg-[#111113] border-white/[0.06] hover:border-white/[0.14] hover:bg-[#161619]"
+                        : "bg-surface border-white/[0.06] hover:border-white/[0.14] hover:bg-raised"
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 pr-2">
@@ -698,7 +694,7 @@ export function SportsFavoritesManager() {
                     className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors shrink-0 border ${
                       isSelected
                         ? "bg-white/[0.1] text-white border-white/20 font-semibold"
-                        : "bg-[#111113] text-zinc-400 hover:text-white border-white/[0.06] hover:border-white/[0.12]"
+                        : "bg-surface text-zinc-400 hover:text-white border-white/[0.06] hover:border-white/[0.12]"
                     }`}
                   >
                     <SafeImage
@@ -717,7 +713,7 @@ export function SportsFavoritesManager() {
           )}
 
           {/* Current League Action Card */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-[#111113] border border-white/[0.08] rounded-2xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-surface border border-white/[0.08] rounded-2xl">
             <div className="flex items-center gap-3">
               <SafeImage
                 src={currentLeague.logoUrl}
@@ -784,7 +780,7 @@ export function SportsFavoritesManager() {
                 ))}
               </div>
             ) : filteredTeams.length === 0 ? (
-              <div className="py-12 text-center bg-[#111113] rounded-2xl border border-white/[0.06]">
+              <div className="py-12 text-center bg-surface rounded-2xl border border-white/[0.06]">
                 <p className="text-xs text-zinc-400">Nenhum time encontrado nesta liga.</p>
               </div>
             ) : (
@@ -798,7 +794,7 @@ export function SportsFavoritesManager() {
                       className={`flex items-center justify-between p-3 rounded-xl border transition-colors cursor-pointer ${
                         isTracked
                           ? "bg-white/[0.06] border-white/20"
-                          : "bg-[#111113] border-white/[0.06] hover:border-white/[0.12] hover:bg-[#161619]"
+                          : "bg-surface border-white/[0.06] hover:border-white/[0.12] hover:bg-raised"
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0 pr-2">

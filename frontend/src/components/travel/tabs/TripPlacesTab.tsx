@@ -207,7 +207,7 @@ export function TripPlacesTab({
       </div>
 
       {/* Filters Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-[#09090b] border border-white/[0.06] p-3 rounded-xl">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-canvas border border-white/[0.06] p-3 rounded-xl">
         <div className="relative flex-1">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
           <input
@@ -215,7 +215,7 @@ export function TripPlacesTab({
             placeholder="Buscar por nome, bairro ou dica..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-[#111113] border border-white/[0.06] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
+            className="w-full bg-surface border border-white/[0.06] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
           />
         </div>
 
@@ -277,8 +277,8 @@ export function TripPlacesTab({
                 key={place.id}
                 className={`group rounded-2xl border p-4 sm:p-5 flex flex-col justify-between transition-colors ${
                   place.visited
-                    ? "bg-[#09090b] border-white/[0.04] opacity-65"
-                    : "bg-[#09090b] border-white/[0.06] hover:border-white/[0.14]"
+                    ? "bg-canvas border-white/[0.04] opacity-65"
+                    : "bg-canvas border-white/[0.06] hover:border-white/[0.14]"
                 }`}
               >
                 <div>
@@ -333,7 +333,7 @@ export function TripPlacesTab({
 
                   {/* Notes */}
                   {place.notes && (
-                    <p className="text-zinc-400 text-xs mt-2.5 bg-[#111113] p-2.5 rounded-xl border border-white/[0.05] line-clamp-3 leading-relaxed whitespace-pre-wrap">
+                    <p className="text-zinc-400 text-xs mt-2.5 bg-surface p-2.5 rounded-xl border border-white/[0.05] line-clamp-3 leading-relaxed whitespace-pre-wrap">
                       {place.notes}
                     </p>
                   )}
@@ -405,7 +405,7 @@ export function TripPlacesTab({
             onClick={() => setIsModalOpen(false)}
             className="absolute inset-0 bg-black/80"
           />
-          <div className="relative w-full max-w-lg bg-[#111113] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-2xl z-10 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="relative w-full max-w-lg bg-surface border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-2xl z-10 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <MapPin className="text-zinc-400" size={18} />
@@ -431,7 +431,7 @@ export function TripPlacesTab({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ex: Museu do Louvre, Central Park, Mirante..."
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
                 />
               </div>
 
@@ -443,7 +443,7 @@ export function TripPlacesTab({
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as PlaceCategory)}
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/25"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/25"
                   >
                     <option value="ATTRACTION">Ponto Turístico</option>
                     <option value="RESTAURANT">Restaurante</option>
@@ -464,7 +464,7 @@ export function TripPlacesTab({
                   <select
                     value={priority}
                     onChange={(e) => setPriority(e.target.value as PlacePriority)}
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/25"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/25"
                   >
                     <option value="MUST_VISIT">Imperdível</option>
                     <option value="HIGH">Alta Prioridade</option>
@@ -484,7 +484,7 @@ export function TripPlacesTab({
                     value={neighborhood}
                     onChange={(e) => setNeighborhood(e.target.value)}
                     placeholder="Ex: Manhattan, Montmartre..."
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25"
                   />
                 </div>
 
@@ -497,7 +497,7 @@ export function TripPlacesTab({
                     value={estimatedCost}
                     onChange={(e) => setEstimatedCost(e.target.value)}
                     placeholder="Ex: Gratuito, $25, €15..."
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25"
                   />
                 </div>
               </div>
@@ -511,7 +511,7 @@ export function TripPlacesTab({
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Ex: Rua, número, cidade..."
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25"
                 />
               </div>
 
@@ -524,7 +524,7 @@ export function TripPlacesTab({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Ex: Reservar com antecedência, melhor pôr do sol às 18h..."
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 resize-none"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 resize-none"
                 />
               </div>
 

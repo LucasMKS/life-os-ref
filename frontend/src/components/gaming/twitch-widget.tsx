@@ -41,7 +41,7 @@ function StreamThumbnail({
 
   if (!safeSrc || failed) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-[#09090b] text-zinc-700">
+      <div className="w-full h-full flex items-center justify-center bg-canvas text-zinc-700">
         <MonitorPlay className="w-7 h-7" />
       </div>
     );
@@ -181,7 +181,7 @@ export function TwitchWidget({ showManagement = false }: TwitchWidgetProps) {
                     value={twitchChannelInput}
                     onChange={(e) => setTwitchChannelInput(e.target.value)}
                     placeholder="Usuário Twitch (ex: alanzoka)"
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl pl-10 pr-4 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-white/25 transition-colors placeholder:text-zinc-600"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl pl-10 pr-4 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-white/25 transition-colors placeholder:text-zinc-600"
                   />
                 </div>
                 <button
@@ -207,7 +207,7 @@ export function TwitchWidget({ showManagement = false }: TwitchWidgetProps) {
                     type="checkbox"
                     checked={recordVodInput}
                     onChange={(e) => setRecordVodInput(e.target.checked)}
-                    className="rounded border-zinc-700 bg-[#09090b] accent-zinc-200"
+                    className="rounded border-zinc-700 bg-canvas accent-zinc-200"
                   />
                   <span>Gravar lives automaticamente (DVR)</span>
                 </label>
@@ -217,7 +217,7 @@ export function TwitchWidget({ showManagement = false }: TwitchWidgetProps) {
                     <select
                       value={recordQualityInput}
                       onChange={(e) => setRecordQualityInput(e.target.value)}
-                      className="bg-[#09090b] border border-white/[0.08] rounded-lg text-[11px] text-zinc-300 px-2 py-1 focus:outline-none focus:border-white/25"
+                      className="bg-canvas border border-white/[0.08] rounded-lg text-[11px] text-zinc-300 px-2 py-1 focus:outline-none focus:border-white/25"
                     >
                       <option value="1080p60">1080p60 (Full HD)</option>
                       <option value="720p60">720p60 (Recomendado)</option>
@@ -230,7 +230,7 @@ export function TwitchWidget({ showManagement = false }: TwitchWidgetProps) {
               </div>
             </form>
 
-            <div className="bg-[#09090b] border border-white/[0.06] rounded-xl p-3.5 sm:p-4">
+            <div className="bg-canvas border border-white/[0.06] rounded-xl p-3.5 sm:p-4">
               <h5 className="text-[10px] font-semibold text-zinc-500 mb-3 uppercase tracking-wider">
                 Canais Rastreados
               </h5>
@@ -253,7 +253,7 @@ export function TwitchWidget({ showManagement = false }: TwitchWidgetProps) {
                     return (
                       <span
                         key={channel.id}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200 bg-[#111113] border border-white/[0.08] rounded-xl pl-3 pr-1.5 py-1.5"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200 bg-surface border border-white/[0.08] rounded-xl pl-3 pr-1.5 py-1.5"
                       >
                         <span className="font-semibold">
                           {channel.channelName}
@@ -307,7 +307,7 @@ export function TwitchWidget({ showManagement = false }: TwitchWidgetProps) {
                                 recordQuality: e.target.value,
                               });
                             }}
-                            className="bg-[#09090b] border border-white/[0.08] text-zinc-300 text-[10px] rounded-md px-1.5 py-0.5 outline-none focus:border-white/25 cursor-pointer disabled:opacity-50"
+                            className="bg-canvas border border-white/[0.08] text-zinc-300 text-[10px] rounded-md px-1.5 py-0.5 outline-none focus:border-white/25 cursor-pointer disabled:opacity-50"
                             title="Alterar qualidade da gravação"
                           >
                             <option value="1080p60">1080p60</option>
@@ -376,9 +376,9 @@ export function TwitchWidget({ showManagement = false }: TwitchWidgetProps) {
               return (
                 <div
                   key={`${userName}-${index}`}
-                  className="group flex flex-col gap-2.5 bg-[#09090b] border border-white/[0.06] hover:border-white/[0.12] rounded-2xl p-2.5 transition-colors"
+                  className="group flex flex-col gap-2.5 bg-canvas border border-white/[0.06] hover:border-white/[0.12] rounded-2xl p-2.5 transition-colors"
                 >
-                  <div className="relative aspect-video rounded-xl overflow-hidden bg-[#111113]">
+                  <div className="relative aspect-video rounded-xl overflow-hidden bg-surface">
                     <StreamThumbnail
                       src={stream.thumbnail_url}
                       alt={stream.title || userName}
@@ -449,7 +449,7 @@ export function TwitchWidget({ showManagement = false }: TwitchWidgetProps) {
             role="dialog"
             aria-modal="true"
             aria-label={`Player Twitch: ${activeEmbedChannel}`}
-            className="relative w-full max-w-4xl aspect-video bg-[#111113] border border-white/[0.1] rounded-2xl overflow-hidden shadow-2xl z-10 flex flex-col"
+            className="relative w-full max-w-4xl aspect-video bg-surface border border-white/[0.1] rounded-2xl overflow-hidden shadow-2xl z-10 flex flex-col"
           >
             <button
               type="button"

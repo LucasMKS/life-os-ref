@@ -20,6 +20,20 @@ public class QuickNoteController {
 
     private final QuickNoteService quickNoteService;
 
+    @GetMapping("/{id}/attachment")
+    public ResponseEntity<org.springframework.core.io.Resource> attachment(@PathVariable String id) {
+        try {
+            var file = quickNoteService.attachment(UserContext.getUserId(), id);
+            return ResponseEntity.ok()
+                    .cacheControl(org.springframework.http.CacheControl.noStore())
+                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .header("Content-Disposition", "attachment")
+                    .body(new org.springframework.core.io.FileSystemResource(file));
+        } catch (java.util.NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
     @GetMapping
     public ResponseEntity<List<QuickNoteDto>> getNotes(
             @RequestHeader(value = "X-User-Id", required = false) String userId) {

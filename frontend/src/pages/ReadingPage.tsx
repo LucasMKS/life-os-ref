@@ -9,7 +9,7 @@ export default function ReadingHub() {
         eyebrow="Biblioteca"
         accent="emerald"
         icon={<BookOpen className="w-4 h-4" />}
-        title="Minha Estante"
+        title="Minha estante"
         subtitle="Acompanhe seu progresso de leitura, anote páginas diárias e organize sua biblioteca pessoal."
       />
       <ReadingDashboard />

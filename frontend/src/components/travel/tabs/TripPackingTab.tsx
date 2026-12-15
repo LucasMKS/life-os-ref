@@ -40,7 +40,7 @@ export function TripPackingTab({ items, onSavePacking }: TripPackingTabProps) {
     if (!newItemText.trim()) return;
 
     const newItem: PackingItem = {
-      id: String(Date.now()),
+      id: crypto.randomUUID(),
       text: newItemText.trim(),
       category: selectedCategory as any,
       done: false,
@@ -54,7 +54,7 @@ export function TripPackingTab({ items, onSavePacking }: TripPackingTabProps) {
     if (items.some((i) => (i.text || "").toLowerCase() === item.text.toLowerCase())) return;
 
     const newItem: PackingItem = {
-      id: String(Date.now()),
+      id: crypto.randomUUID(),
       text: item.text,
       category: item.category as any,
       done: false,
@@ -96,7 +96,7 @@ export function TripPackingTab({ items, onSavePacking }: TripPackingTabProps) {
       </div>
 
       {/* Progress Card */}
-      <div className="rounded-xl border border-white/[0.06] bg-[#09090b] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="rounded-xl border border-white/[0.06] bg-canvas p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="text-sm font-semibold text-white flex items-center gap-2 flex-wrap">
             <span>Itens na Mala</span>
@@ -128,20 +128,20 @@ export function TripPackingTab({ items, onSavePacking }: TripPackingTabProps) {
       {/* Input Form */}
       <form
         onSubmit={handleAddItem}
-        className="flex flex-col sm:flex-row gap-2 bg-[#09090b] border border-white/[0.06] p-3 rounded-xl"
+        className="flex flex-col sm:flex-row gap-2 bg-canvas border border-white/[0.06] p-3 rounded-xl"
       >
         <input
           type="text"
           placeholder="Adicionar item à mala (ex: Protetor solar, Carregador...)"
           value={newItemText}
           onChange={(e) => setNewItemText(e.target.value)}
-          className="flex-1 bg-[#111113] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
+          className="flex-1 bg-surface border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
         />
 
         <select
           value={selectedCategory}
           onChange={(e) => setSelectedCategory(e.target.value)}
-          className="bg-[#111113] border border-white/[0.08] rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-white/25 shrink-0"
+          className="bg-surface border border-white/[0.08] rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-white/25 shrink-0"
         >
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
@@ -228,8 +228,8 @@ export function TripPackingTab({ items, onSavePacking }: TripPackingTabProps) {
                 key={item.id}
                 className={`group flex items-center justify-between gap-2.5 p-3 rounded-xl border transition-colors ${
                   item.done
-                    ? "bg-[#09090b] border-white/[0.04] opacity-60"
-                    : "bg-[#09090b] border-white/[0.06] hover:border-white/[0.14]"
+                    ? "bg-canvas border-white/[0.04] opacity-60"
+                    : "bg-canvas border-white/[0.06] hover:border-white/[0.14]"
                 }`}
               >
                 <div

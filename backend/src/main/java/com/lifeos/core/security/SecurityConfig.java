@@ -47,7 +47,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/actuator/**").authenticated()
-                        .requestMatchers("/api/v1/notes/uploads/**").permitAll()
                         .requestMatchers("/api/v1/notifications/telegram/webhook").permitAll()
                         .requestMatchers("/api/v1/media/internal/webhook").permitAll()
                         .requestMatchers("/api/v1/**").authenticated()

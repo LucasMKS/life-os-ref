@@ -3,12 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Clock } from "lucide-react";
 import { EmptyState, SurfacePanel } from "@/components/ui/page-shell";
-import {
-  LMS_BASE_URL,
-  MediaPoster,
-  buildLmsMediaUrl,
-  buildTmdbImageUrl,
-} from "@/components/media/media-poster";
+import { MediaPoster } from "@/components/media/media-poster";
+import { LMS_BASE_URL, buildLmsMediaUrl, buildTmdbImageUrl } from "@/lib/media-urls";
 import { sanitizeUrl } from "@/lib/security";
 import { radarApi } from "@/lib/api";
 
@@ -70,7 +66,7 @@ export function RecentWatchlistPreview() {
             const linkUrl = buildLmsMediaUrl(item.mediaType, item.id);
 
             const cardContent = (
-              <div className="group relative aspect-[2/3] rounded-xl overflow-hidden bg-[#111113] border border-white/[0.06] hover:border-white/[0.18] transition-all">
+              <div className="group relative aspect-[2/3] rounded-xl overflow-hidden bg-surface border border-white/[0.06] hover:border-white/[0.18] transition-all">
                 <MediaPoster
                   src={posterUrl}
                   alt={item.title}

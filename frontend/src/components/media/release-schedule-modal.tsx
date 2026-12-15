@@ -12,7 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { getDaysUntil } from "@/lib/date-utils";
-import { MediaPoster, buildLmsMediaUrl } from "@/components/media/media-poster";
+import { MediaPoster } from "@/components/media/media-poster";
+import { buildLmsMediaUrl } from "@/lib/media-urls";
 
 export interface ReleaseRadarDTO {
   tmdbId: string;
@@ -125,11 +126,11 @@ export function ReleaseScheduleModal({
       <div className="absolute inset-0 bg-black/80" onClick={onClose} />
 
       {/* Modal Container */}
-      <div className="relative w-full max-w-2xl bg-[#111113] border border-white/[0.1] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] z-10">
+      <div className="relative w-full max-w-2xl bg-surface border border-white/[0.1] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] z-10">
         {/* Header */}
-        <div className="flex items-start justify-between p-4 sm:p-5 border-b border-white/[0.06] bg-[#111113]">
+        <div className="flex items-start justify-between p-4 sm:p-5 border-b border-white/[0.06] bg-surface">
           <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 pr-2">
-            <div className="w-12 h-16 sm:w-14 sm:h-20 rounded-xl overflow-hidden shrink-0 border border-white/[0.08] bg-[#161619]">
+            <div className="w-12 h-16 sm:w-14 sm:h-20 rounded-xl overflow-hidden shrink-0 border border-white/[0.08] bg-raised">
               <MediaPoster
                 src={item.posterUrl}
                 alt={item.title}
@@ -189,7 +190,7 @@ export function ReleaseScheduleModal({
                 ? "bg-emerald-500/[0.07] border-emerald-500/25"
                 : isNextTomorrow
                   ? "bg-white/[0.04] border-white/[0.12]"
-                  : "bg-[#161619] border-white/[0.06]"
+                  : "bg-raised border-white/[0.06]"
             }`}
           >
             <div className="flex items-center justify-between gap-2 mb-3">
@@ -234,7 +235,7 @@ export function ReleaseScheduleModal({
               </div>
 
               {item.description && (
-                <p className="text-xs text-zinc-400 mt-2 leading-relaxed line-clamp-3 bg-[#09090b]/60 p-3 rounded-xl border border-white/[0.05]">
+                <p className="text-xs text-zinc-400 mt-2 leading-relaxed line-clamp-3 bg-canvas/60 p-3 rounded-xl border border-white/[0.05]">
                   {item.description}
                 </p>
               )}
@@ -266,7 +267,7 @@ export function ReleaseScheduleModal({
                       className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border ${
                         isFirst
                           ? "bg-white/[0.04] border-white/[0.12]"
-                          : "bg-[#161619] border-white/[0.06]"
+                          : "bg-raised border-white/[0.06]"
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -310,7 +311,7 @@ export function ReleaseScheduleModal({
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:p-5 border-t border-white/[0.06] bg-[#09090b]/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="p-4 sm:p-5 border-t border-white/[0.06] bg-canvas/60 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="text-[11px] text-zinc-500 flex items-center gap-1.5 self-start sm:self-auto">
             <Clock className="w-3.5 h-3.5" />
             <span>Atualizado automaticamente com o catálogo TMDB</span>

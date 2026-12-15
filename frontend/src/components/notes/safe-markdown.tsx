@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { sanitizeUrl } from "@/lib/security";
 
@@ -19,7 +19,7 @@ function SafeMarkdownImage({ src, alt }: { src?: string; alt?: string }) {
       loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
-      className="my-3 max-h-72 w-auto rounded-xl border border-white/[0.08] object-contain bg-[#09090b]"
+      className="my-3 max-h-72 w-auto rounded-xl border border-white/[0.08] object-contain bg-canvas"
     />
   );
 }
@@ -28,7 +28,7 @@ function SafeMarkdownImage({ src, alt }: { src?: string; alt?: string }) {
  * Renders Markdown safely without raw HTML execution.
  * All link and image URLs are validated via `sanitizeUrl`.
  */
-export function SafeMarkdown({ content }: SafeMarkdownProps) {
+export const SafeMarkdown = memo(function SafeMarkdown({ content }: SafeMarkdownProps) {
   return (
     <ReactMarkdown
       urlTransform={(url) => sanitizeUrl(url) ?? ""}
@@ -75,7 +75,7 @@ export function SafeMarkdown({ content }: SafeMarkdownProps) {
           const isBlock = Boolean(className);
           if (isBlock) {
             return (
-              <code className="block bg-[#09090b] border border-white/[0.06] rounded-xl p-3 my-3 text-xs font-mono text-zinc-200 overflow-x-auto">
+              <code className="block bg-canvas border border-white/[0.06] rounded-xl p-3 my-3 text-xs font-mono text-zinc-200 overflow-x-auto">
                 {children}
               </code>
             );
@@ -113,4 +113,4 @@ export function SafeMarkdown({ content }: SafeMarkdownProps) {
       {content}
     </ReactMarkdown>
   );
-}
+});

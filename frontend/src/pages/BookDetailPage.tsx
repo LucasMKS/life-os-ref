@@ -1,5 +1,9 @@
-import { useState, useEffect, useRef } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { readingCalendarPage, summarizeReading } from "@/components/reading/reading-calendar";
+import { useLocalDate } from "@/lib/hooks/use-clock";
+import { getLocalDateString } from "@/lib/date-utils";
+import { BatchedItems } from "@/components/ui/batched-items";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { readingApi } from "@/lib/api";
 import { sanitizeUrl } from "@/lib/security";
@@ -32,15 +36,18 @@ import {
 import { toast } from "sonner";
 
 export default function BookDetailsPage() {
-  const params = useParams();
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const bookId = (params?.id as string) ?? "";
+  const { id } = useParams();
+  return <BookDetails key={id} bookId={id ?? ""} />;
+}
 
-  const [rating, setRating] = useState(0);
+function BookDetails({ bookId }: { bookId: string }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const today = getLocalDateString(useLocalDate());
+  const [ratingDraft, setRating] = useState<number | null>(null);
   const [hoveredRating, setHoveredRating] = useState(0);
   const starsContainerRef = useRef<HTMLDivElement>(null);
-  const [review, setReview] = useState("");
+  const [reviewDraft, setReview] = useState<string | null>(null);
   const [newNote, setNewNote] = useState("");
   const [newNoteType, setNewNoteType] = useState<"NOTE" | "QUOTE">("NOTE");
   const [newNotePage, setNewNotePage] = useState("");
@@ -55,7 +62,7 @@ export default function BookDetailsPage() {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteContent, setEditingNoteContent] = useState("");
 
-  const [calendarPage, setCalendarPage] = useState(0);
+  const [requestedPage, setCalendarPage] = useState<number | null>(null);
   const MAX_NOTE_CHARS = 500;
 
   const [editingDay, setEditingDay] = useState<{
@@ -184,16 +191,8 @@ export default function BookDetailsPage() {
     },
   });
 
-  useEffect(() => {
-    if (book) {
-      if (typeof book.rating === "number" && book.rating > 0) {
-        setRating(book.rating);
-      }
-      if (typeof book.review === "string") {
-        setReview(book.review);
-      }
-    }
-  }, [book?.id]);
+  const rating = ratingDraft ?? (typeof book?.rating === "number" ? book.rating : 0);
+  const review = reviewDraft ?? (typeof book?.review === "string" ? book.review : "");
 
   const handleSaveCover = () => {
     const trimmed = coverUrlInput.trim();
@@ -251,231 +250,16 @@ export default function BookDetailsPage() {
     });
   };
 
-  const toLocalDateKey = (date: Date) => {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const d = String(date.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  };
-
-  const getEstimationText = () => {
-    if (
-      !book ||
-      book.status !== "READING" ||
-      !Array.isArray(book.sessions) ||
-      book.sessions.length === 0
-    ) {
-      return null;
-    }
-
-    const activeSessions = book.sessions.filter(
-      (s: any) => Number(s?.pagesRead) > 0,
-    );
-    if (activeSessions.length === 0) return null;
-
-    const totalPagesLogged = activeSessions.reduce(
-      (acc: number, curr: any) => acc + (Number(curr?.pagesRead) || 0),
-      0,
-    );
-    const averagePagesPerSession = totalPagesLogged / activeSessions.length;
-    if (averagePagesPerSession <= 0) return null;
-
-    const remainingPages = (book.totalPages ?? 0) - (book.readPages ?? 0);
-    if (remainingPages <= 0) return null;
-
-    const estimatedDaysRemaining = Math.ceil(
-      remainingPages / averagePagesPerSession,
-    );
-
-    const estDate = new Date();
-    estDate.setDate(estDate.getDate() + estimatedDaysRemaining);
-    const formattedDate = estDate.toLocaleDateString("pt-BR", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-
-    return {
-      avg: Math.round(averagePagesPerSession * 10) / 10,
-      days: estimatedDaysRemaining,
-      dateStr: formattedDate,
-    };
-  };
-
-  const getEffectiveStartDate = () => {
-    if (!book || book.status === "WANT_TO_READ") return null;
-    if (book.startedAt) return new Date(book.startedAt);
-    if (Array.isArray(book.sessions) && book.sessions.length > 0) {
-      const timestamps = book.sessions
-        .map((s: any) => (s?.sessionDate ? new Date(s.sessionDate).getTime() : NaN))
-        .filter((t: number) => Number.isFinite(t));
-      if (timestamps.length > 0) {
-        return new Date(Math.min(...timestamps));
-      }
-    }
-    return new Date();
-  };
-
-  const generateReadingCalendar = () => {
-    if (!book || book.status === "WANT_TO_READ") {
-      return {
-        days: [],
-        totalPages: 0,
-        pageRangeLabel: "",
-        pagePagesTotal: 0,
-        notStarted: true,
-      };
-    }
-
-    const startDate = getEffectiveStartDate();
-    if (!startDate) {
-      return {
-        days: [],
-        totalPages: 0,
-        pageRangeLabel: "",
-        pagePagesTotal: 0,
-        notStarted: true,
-      };
-    }
-
-    const endDate =
-      book.status === "READ" && book.finishedAt
-        ? new Date(book.finishedAt)
-        : new Date();
-    startDate.setHours(0, 0, 0, 0);
-    endDate.setHours(0, 0, 0, 0);
-
-    const totalDays = Math.max(
-      1,
-      Math.floor(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24),
-      ) + 1,
-    );
-    const readingMap = new Map<string, number>();
-
-    if (Array.isArray(book.sessions)) {
-      book.sessions.forEach((s: any) => {
-        if (!s?.sessionDate) return;
-        const dateStr = toLocalDateKey(new Date(s.sessionDate));
-        readingMap.set(
-          dateStr,
-          (readingMap.get(dateStr) || 0) + (Number(s.pagesRead) || 0),
-        );
-      });
-    }
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const todayKey = toLocalDateKey(today);
-    const yesterdayKey = toLocalDateKey(yesterday);
-
-    const allDays = Array.from({ length: totalDays }, (_, i) => {
-      const d = new Date(startDate);
-      d.setDate(d.getDate() + i);
-      const dateStr = toLocalDateKey(d);
-      const pages = readingMap.get(dateStr) || 0;
-
-      let intensityClass = "bg-white/[0.04] border-white/[0.06]";
-      if (pages > 0 && pages <= 10)
-        intensityClass = "bg-emerald-950/80 border-emerald-800/50";
-      else if (pages > 10 && pages <= 30)
-        intensityClass = "bg-emerald-700/60 border-emerald-600/50";
-      else if (pages > 30)
-        intensityClass = "bg-emerald-500/80 border-emerald-400/60";
-
-      const isEditable = dateStr === todayKey || dateStr === yesterdayKey;
-
-      return {
-        dateKey: dateStr,
-        date: d.toLocaleDateString("pt-BR", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }),
-        pages,
-        intensityClass,
-        isEditable,
-      };
-    });
-
-    const PAGE_SIZE = 30;
-    const totalPages = Math.ceil(allDays.length / PAGE_SIZE) || 1;
-    const safePage = Math.min(calendarPage, totalPages - 1);
-    const paginatedSlice = allDays.slice(
-      safePage * PAGE_SIZE,
-      (safePage + 1) * PAGE_SIZE,
-    );
-    const firstDay = paginatedSlice[0];
-    const lastDay = paginatedSlice[paginatedSlice.length - 1];
-    const formatShort = (label: string) => label.replace(/\s+de\s+\d{4}$/, "");
-    const pageRangeLabel =
-      firstDay && lastDay
-        ? firstDay.dateKey === lastDay.dateKey
-          ? formatShort(firstDay.date)
-          : `${formatShort(firstDay.date)} — ${formatShort(lastDay.date)}`
-        : "";
-    const pagePagesTotal = paginatedSlice.reduce(
-      (sum, d) => sum + (d?.pages || 0),
-      0,
-    );
-    while (paginatedSlice.length < PAGE_SIZE) paginatedSlice.push(null as any);
-
-    return {
-      days: paginatedSlice,
-      totalPages,
-      pageRangeLabel,
-      pagePagesTotal,
-      notStarted: false,
-    };
-  };
-
-  const getReadingDuration = () => {
-    const start = getEffectiveStartDate();
-    if (!start || !book || book.status === "WANT_TO_READ") return null;
-    const end = book.finishedAt ? new Date(book.finishedAt) : new Date();
-    start.setHours(0, 0, 0, 0);
-    end.setHours(0, 0, 0, 0);
-    const diffDays = Math.ceil(
-      Math.abs(end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24),
-    );
-    return diffDays === 0 ? 1 : diffDays;
-  };
-
-  // Dias em que o usuário EFETIVAMENTE registrou leitura (> 0 páginas)
-  const getEffectiveReadingDays = () => {
-    if (!book || !Array.isArray(book.sessions)) return 0;
-    const uniqueDays = new Set<string>();
-    book.sessions.forEach((s: any) => {
-      if (s?.sessionDate && Number(s?.pagesRead) > 0) {
-        uniqueDays.add(toLocalDateKey(new Date(s.sessionDate)));
-      }
-    });
-    return uniqueDays.size;
-  };
-
-  const effectiveReadingDays = getEffectiveReadingDays();
-
+  const summary = useMemo(() => summarizeReading(book, today), [book, today]);
   const {
     days: calendarDays,
     totalPages: calendarTotalPages,
+    page: calendarPage,
     pageRangeLabel,
     pagePagesTotal,
     notStarted: calendarNotStarted,
-  } = generateReadingCalendar();
-
-  const initializedBookIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (
-      book?.id &&
-      calendarTotalPages > 0 &&
-      initializedBookIdRef.current !== book.id
-    ) {
-      initializedBookIdRef.current = book.id;
-      setCalendarPage(calendarTotalPages - 1);
-    }
-  }, [book?.id, calendarTotalPages]);
+  } = useMemo(() => readingCalendarPage(summary, requestedPage), [summary, requestedPage]);
+  const effectiveReadingDays = summary?.activeDays ?? 0;
 
   useEffect(() => {
     if (editingDay) document.body.style.overflow = "hidden";
@@ -487,7 +271,7 @@ export default function BookDetailsPage() {
 
   if (isLoading) {
     return (
-      <PageShell maxWidth="6xl">
+      <PageShell className="os-book-detail" maxWidth="6xl">
         <div className="min-h-[60vh] flex items-center justify-center">
           <Loader2 className="w-7 h-7 animate-spin text-zinc-400" />
         </div>
@@ -497,10 +281,10 @@ export default function BookDetailsPage() {
 
   if (!book) {
     return (
-      <PageShell maxWidth="6xl">
+      <PageShell className="os-book-detail" maxWidth="6xl">
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={() => navigate("/reading")}
           className="inline-flex items-center gap-2 text-zinc-400 hover:text-white text-sm font-medium mb-6 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" /> Voltar para a Estante
@@ -520,7 +304,7 @@ export default function BookDetailsPage() {
       ? Math.min(100, Math.max(0, Math.round((readPages / totalPages) * 100)))
       : 0;
   const remainingNoteChars = MAX_NOTE_CHARS - newNote.length;
-  const duration = getReadingDuration();
+  const duration = summary?.duration;
 
   const handleEditClick = (note: any) => {
     setEditingNoteId(note.id);
@@ -581,10 +365,10 @@ export default function BookDetailsPage() {
   const notesList = Array.isArray(book.notes) ? book.notes : [];
 
   return (
-    <PageShell maxWidth="6xl">
+    <PageShell className="os-book-detail" maxWidth="6xl">
       <button
         type="button"
-        onClick={() => router.back()}
+        onClick={() => navigate("/reading")}
         className="inline-flex items-center gap-2 text-zinc-400 hover:text-white font-medium text-sm mb-6 transition-colors"
       >
         <ArrowLeft className="w-4 h-4" /> Voltar para a Estante
@@ -595,6 +379,7 @@ export default function BookDetailsPage() {
         <div className="w-44 sm:w-52 shrink-0 mx-auto md:mx-0 flex flex-col gap-2">
           <div className="relative rounded-2xl overflow-hidden border border-white/[0.08] bg-zinc-900 group/cover">
             <SmartBookCover
+              large
               url={book.coverUrl}
               title={book.title}
               className="w-full h-auto object-cover"
@@ -605,7 +390,7 @@ export default function BookDetailsPage() {
                 setIsEditingCover(true);
                 setCoverUrlInput("");
               }}
-              className="absolute bottom-2.5 right-2.5 p-2 bg-[#09090b]/90 hover:bg-[#09090b] text-zinc-300 hover:text-white rounded-xl border border-white/[0.1] opacity-100 lg:opacity-0 lg:group-hover/cover:opacity-100 transition-opacity"
+              className="absolute bottom-2.5 right-2.5 p-2 bg-canvas/90 hover:bg-canvas text-zinc-300 hover:text-white rounded-xl border border-white/[0.1] opacity-100 lg:opacity-0 lg:group-hover/cover:opacity-100 transition-opacity"
               title="Alterar capa"
               aria-label="Alterar capa"
             >
@@ -621,7 +406,7 @@ export default function BookDetailsPage() {
                 onChange={(e) => setCoverUrlInput(e.target.value)}
                 placeholder="Cole o link https:// da imagem..."
                 autoFocus
-                className="w-full bg-[#111113] border border-white/[0.1] focus:border-white/25 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none transition-colors"
+                className="w-full bg-surface border border-white/[0.1] focus:border-white/25 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none transition-colors"
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && coverUrlInput.trim()) {
                     handleSaveCover();
@@ -692,7 +477,7 @@ export default function BookDetailsPage() {
                   onChange={(e) => setAuthorInput(e.target.value)}
                   placeholder="Nome do autor..."
                   autoFocus
-                  className="bg-[#111113] border border-white/[0.1] focus:border-white/25 rounded-xl px-3 py-1.5 text-xs text-white placeholder:text-zinc-600 focus:outline-none transition-colors w-48 sm:w-64"
+                  className="bg-surface border border-white/[0.1] focus:border-white/25 rounded-xl px-3 py-1.5 text-xs text-white placeholder:text-zinc-600 focus:outline-none transition-colors w-48 sm:w-64"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleSaveAuthor();
                     if (e.key === "Escape") setIsEditingAuthor(false);
@@ -783,11 +568,7 @@ export default function BookDetailsPage() {
                         Início
                       </span>
                       <span className="text-zinc-200 font-medium">
-                        {(getEffectiveStartDate() ?? new Date()).toLocaleDateString("pt-BR", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                        })}
+                        {summary?.startLabel ?? "—"}
                       </span>
                     </div>
                     {book.finishedAt && (
@@ -906,10 +687,10 @@ export default function BookDetailsPage() {
                 {!book.finishedAt &&
                   book.status === "READING" &&
                   (() => {
-                    const est = getEstimationText();
+                    const est = summary?.estimate;
                     if (!est) return null;
                     return (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#09090b] border border-white/[0.06] rounded-xl p-3 text-zinc-400">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-canvas border border-white/[0.06] rounded-xl p-3 text-zinc-400">
                         <div className="flex items-center gap-1.5">
                           <span className="text-zinc-500">Ritmo médio:</span>
                           <span className="text-white font-mono font-semibold tabular-nums">
@@ -962,7 +743,7 @@ export default function BookDetailsPage() {
             <div className="flex flex-col gap-2.5 mb-6">
               {/* Type toggle + optional page */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-[#09090b] border border-white/[0.07]">
+                <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-canvas border border-white/[0.07]">
                   <button
                     type="button"
                     onClick={() => setNewNoteType("NOTE")}
@@ -996,7 +777,7 @@ export default function BookDetailsPage() {
                     value={newNotePage}
                     onChange={(e) => setNewNotePage(e.target.value)}
                     placeholder="Ex: 84"
-                    className="w-20 bg-[#09090b] border border-white/[0.08] focus:border-white/25 rounded-lg px-2.5 py-1 text-xs font-mono text-zinc-100 placeholder:text-zinc-600 focus:outline-none text-center"
+                    className="w-20 bg-canvas border border-white/[0.08] focus:border-white/25 rounded-lg px-2.5 py-1 text-xs font-mono text-zinc-100 placeholder:text-zinc-600 focus:outline-none text-center"
                   />
                 </div>
               </div>
@@ -1011,7 +792,7 @@ export default function BookDetailsPage() {
                       ? "Cole ou transcreva um trecho marcante do livro..."
                       : "Anotação rápida (Ex: O plot twist da pág 142 me pegou de surpresa...)"
                   }
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-4 py-3 pb-7 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-white/25 transition-colors resize-none h-24"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-4 py-3 pb-7 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-white/25 transition-colors resize-none h-24"
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
@@ -1063,9 +844,10 @@ export default function BookDetailsPage() {
 
             {notesList.length > 0 ? (
               <div className="space-y-5 border-l border-white/[0.08] ml-2 pl-5">
-                {notesList.map((note: any) => (
+                <BatchedItems items={notesList} label="anotações">
+                {(note: any) => (
                   <div key={note.id} className="relative group/note">
-                    <div className="absolute -left-[25px] top-1.5 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-4 ring-[#111113]" />
+                    <div className="absolute -left-[25px] top-1.5 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-4 ring-surface" />
 
                     <div className="flex items-center justify-between mb-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1126,7 +908,7 @@ export default function BookDetailsPage() {
                             setEditingNoteContent(e.target.value)
                           }
                           maxLength={MAX_NOTE_CHARS}
-                          className="w-full bg-[#09090b] border border-white/[0.12] rounded-xl p-3 text-sm text-zinc-100 focus:outline-none focus:border-white/25 transition-colors resize-none h-24"
+                          className="w-full bg-canvas border border-white/[0.12] rounded-xl p-3 text-sm text-zinc-100 focus:outline-none focus:border-white/25 transition-colors resize-none h-24"
                         />
                         <div className="flex justify-end gap-2">
                           <button
@@ -1164,12 +946,13 @@ export default function BookDetailsPage() {
                         &ldquo;{note.note}&rdquo;
                       </blockquote>
                     ) : (
-                      <p className="text-sm text-zinc-300 bg-[#09090b] p-3.5 rounded-xl border border-white/[0.06] leading-relaxed whitespace-pre-wrap">
+                      <p className="text-sm text-zinc-300 bg-canvas p-3.5 rounded-xl border border-white/[0.06] leading-relaxed whitespace-pre-wrap">
                         {note.note}
                       </p>
                     )}
                   </div>
-                ))}
+                )}
+                </BatchedItems>
               </div>
             ) : (
               <EmptyState
@@ -1192,7 +975,7 @@ export default function BookDetailsPage() {
                 <div className="flex items-center gap-1 text-zinc-400">
                   <button
                     type="button"
-                    onClick={() => setCalendarPage((p) => Math.max(0, p - 1))}
+                    onClick={() => setCalendarPage(Math.max(0, calendarPage - 1))}
                     disabled={calendarPage === 0}
                     className="p-1 rounded-lg hover:bg-white/[0.06] hover:text-white disabled:opacity-30 transition-colors"
                     aria-label="Página anterior"
@@ -1205,9 +988,7 @@ export default function BookDetailsPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      setCalendarPage((p) =>
-                        Math.min(calendarTotalPages - 1, p + 1),
-                      )
+                      setCalendarPage(Math.min(calendarTotalPages - 1, calendarPage + 1))
                     }
                     disabled={calendarPage === calendarTotalPages - 1}
                     className="p-1 rounded-lg hover:bg-white/[0.06] hover:text-white disabled:opacity-30 transition-colors"
@@ -1236,7 +1017,7 @@ export default function BookDetailsPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-10 gap-1.5 mb-4">
+            <div className="os-reading-days grid grid-cols-10 gap-1.5 mb-4">
               {calendarDays.map((day, idx) =>
                 day ? (
                   day.isEditable ? (
@@ -1260,7 +1041,7 @@ export default function BookDetailsPage() {
                         className={`w-full h-full rounded border transition-colors ${day.intensityClass} cursor-pointer`}
                       />
                       <span className="absolute top-0.5 right-0.5 w-1 h-1 rounded-full bg-white/70 pointer-events-none" />
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-[#161619] text-white text-[10px] font-medium rounded-lg opacity-0 group-hover/day:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/[0.12] z-50">
+                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-raised text-white text-[10px] font-medium rounded-lg opacity-0 group-hover/day:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/[0.12] z-50">
                         {day.pages > 0 ? `${day.pages} págs` : "0 págs"} •{" "}
                         {day.date}
                         <div className="text-[9px] text-emerald-400 mt-0.5">
@@ -1273,7 +1054,7 @@ export default function BookDetailsPage() {
                       <div
                         className={`w-full h-full rounded border ${day.intensityClass} cursor-default`}
                       />
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-[#161619] text-white text-[10px] font-medium rounded-lg opacity-0 group-hover/day:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/[0.12] z-50">
+                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-raised text-white text-[10px] font-medium rounded-lg opacity-0 group-hover/day:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/[0.12] z-50">
                         {day.pages > 0 ? `${day.pages} págs` : "0 págs"} •{" "}
                         {day.date}
                       </div>
@@ -1420,10 +1201,11 @@ export default function BookDetailsPage() {
                 Suas impressões gerais
               </label>
               <textarea
+                aria-label="Resenha do livro"
                 value={review}
                 onChange={(e) => setReview(e.target.value)}
                 placeholder="Escreva sua resenha sobre a obra. O que achou do final? Recomenda?"
-                className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl p-4 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-white/25 transition-colors resize-none h-48 leading-relaxed"
+                className="w-full bg-canvas border border-white/[0.08] rounded-xl p-4 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-white/25 transition-colors resize-none h-48 leading-relaxed"
               />
             </div>
 
@@ -1462,7 +1244,7 @@ export default function BookDetailsPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-[#111113] border border-white/[0.08] rounded-2xl p-6"
+            className="w-full max-w-sm bg-surface border border-white/[0.08] rounded-2xl p-6"
           >
             <h3
               id="edit-day-title"
@@ -1487,7 +1269,7 @@ export default function BookDetailsPage() {
               }}
               autoFocus
               placeholder="0"
-              className="w-full bg-[#09090b] border border-white/[0.1] focus:border-white/25 rounded-xl px-4 py-3 text-white text-base font-mono focus:outline-none transition-colors"
+              className="w-full bg-canvas border border-white/[0.1] focus:border-white/25 rounded-xl px-4 py-3 text-white text-base font-mono focus:outline-none transition-colors"
             />
 
             {willFinish && (
@@ -1551,7 +1333,7 @@ export default function BookDetailsPage() {
           setRating(roundedScore5);
           if (summaryText) {
             setReview((prev) => {
-              const trimmed = prev.trim();
+              const trimmed = (prev ?? review).trim();
               if (!trimmed) return summaryText;
               const lines = trimmed.split("\n");
               const idx = lines.findIndex((l) =>

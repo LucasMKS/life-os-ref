@@ -1,24 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { NearViewport } from "../ui/near-viewport";
+import { lazy, Suspense, useState } from "react";
 import { BarChart2, Calendar, LayoutGrid, PlayCircle } from "lucide-react";
 import { FilterPill } from "@/components/ui/page-shell";
 import { MediaStatsStrip } from "@/components/media/media-stats-strip";
-import { RecentWatchlistPreview } from "@/components/media/recent-watchlist-preview";
+import { useEpisodeQueue } from "./use-episode-queue";
 import { EpisodeWatchlist } from "@/components/media/episode-watchlist";
-import { MediaStats } from "@/components/media/media-stats";
-import { UpcomingReleasesRadar } from "@/components/media/upcoming-releases-radar";
+const MediaStats = lazy(() => import("./media-stats").then(m => ({ default: m.MediaStats })));
+const UpcomingReleasesRadar = lazy(() => import("./upcoming-releases-radar").then(m => ({ default: m.UpcomingReleasesRadar })));
+const RecentWatchlistPreview = lazy(() => import("./recent-watchlist-preview").then(m => ({ default: m.RecentWatchlistPreview })));
 
 type MediaSectionTab = "all" | "watching" | "radar" | "stats";
 
 const TABS: { id: MediaSectionTab; label: string; icon: React.ReactNode }[] = [
-  { id: "all", label: "Visão Geral", icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+  { id: "all", label: "Visão geral", icon: <LayoutGrid className="w-3.5 h-3.5" /> },
   { id: "watching", label: "Assistindo", icon: <PlayCircle className="w-3.5 h-3.5" /> },
   { id: "radar", label: "Radar", icon: <Calendar className="w-3.5 h-3.5" /> },
   { id: "stats", label: "Estatísticas", icon: <BarChart2 className="w-3.5 h-3.5" /> },
 ];
 
 export function MediaDashboard() {
+  const queue = useEpisodeQueue();
   const [activeSection, setActiveSection] = useState<MediaSectionTab>("all");
 
   const showWatching = activeSection === "all" || activeSection === "watching";
@@ -26,12 +29,12 @@ export function MediaDashboard() {
   const showStats = activeSection === "all" || activeSection === "stats";
 
   return (
-    <div className="w-full flex flex-col gap-6 md:gap-8">
+    <div className="os-media-page w-full flex flex-col gap-6">
       {/* 1. Resumo Rápido */}
-      <MediaStatsStrip />
+      <MediaStatsStrip seriesCount={queue.isLoading || queue.unavailable ? null : queue.toWatchShows.length} />
 
       {/* Navegação por Seção */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <div className="os-sections">
         {TABS.map((tab) => (
           <FilterPill
             key={tab.id}
@@ -48,26 +51,32 @@ export function MediaDashboard() {
       {/* 2. Continuar Assistindo */}
       {showWatching && (
         <section className="flex flex-col gap-3">
-          <EpisodeWatchlist />
+          <EpisodeWatchlist queue={queue} />
         </section>
       )}
 
       {/* 3. Radar de Estreias & Recentes */}
       {showRadar && (
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 md:gap-6 items-stretch">
-          <div className="lg:col-span-8 xl:col-span-9 flex flex-col">
-            <UpcomingReleasesRadar />
-          </div>
-          <div className="lg:col-span-4 xl:col-span-3 flex flex-col">
-            <RecentWatchlistPreview />
-          </div>
-        </section>
+        <NearViewport eager={activeSection === "radar"} height={360}>
+          <Suspense fallback={<div className="os-placeholder" />}>
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 md:gap-6 items-stretch">
+              <div className="lg:col-span-8 flex flex-col min-w-0">
+                <UpcomingReleasesRadar />
+              </div>
+              <div className="lg:col-span-4 flex flex-col min-w-0">
+                <RecentWatchlistPreview />
+              </div>
+            </section>
+          </Suspense>
+        </NearViewport>
       )}
 
       {/* 4. Estatísticas e Hábitos */}
       {showStats && (
         <section className="flex flex-col gap-4">
-          <MediaStats />
+          <NearViewport eager={activeSection === "stats"}>
+            <Suspense fallback={<div className="os-placeholder" />}><MediaStats /></Suspense>
+          </NearViewport>
         </section>
       )}
     </div>

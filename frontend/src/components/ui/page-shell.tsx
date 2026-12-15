@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Navbar } from "@/components/navbar";
 
 export type ModuleAccent =
   | "zinc"
@@ -20,17 +19,6 @@ const ACCENT_ICON_BADGE: Record<ModuleAccent, string> = {
   emerald: "bg-emerald-500/10 border-emerald-500/25 text-emerald-400",
   sky: "bg-sky-500/10 border-sky-500/25 text-sky-400",
   cyan: "bg-cyan-500/10 border-cyan-500/25 text-cyan-400",
-};
-
-const ACCENT_TOP_BORDER: Record<ModuleAccent, string> = {
-  zinc: "",
-  red: "border-t-2 border-t-red-500/60",
-  purple: "border-t-2 border-t-purple-500/60",
-  blue: "border-t-2 border-t-blue-500/60",
-  teal: "border-t-2 border-t-teal-500/60",
-  emerald: "border-t-2 border-t-emerald-500/60",
-  sky: "border-t-2 border-t-sky-500/60",
-  cyan: "border-t-2 border-t-cyan-500/60",
 };
 
 const ACCENT_EYEBROW: Record<ModuleAccent, string> = {
@@ -68,30 +56,14 @@ const MAX_WIDTH_MAP = {
   full: "max-w-[1600px]",
 };
 
-/**
- * Unified dark page shell for all LifeOS modules.
- * Avoids heavy GPU blur blobs for smooth 60fps scrolling on desktop and mobile.
- */
 export function PageShell({
   children,
   maxWidth = "7xl",
   className = "",
 }: PageShellProps) {
   return (
-    <main className="min-h-screen flex flex-col relative bg-[#09090b] text-zinc-100 selection:bg-white/15 overflow-x-hidden">
-      {/* Subtle static dot grid (zero GPU blur cost) */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 bg-[radial-gradient(#ffffff08_1px,transparent_1px)] [background-size:20px_20px] pointer-events-none z-0"
-      />
-
-      <Navbar />
-
-      <div
-        className={`relative z-10 w-full ${MAX_WIDTH_MAP[maxWidth]} mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-7 pb-16 md:pb-24 ${className}`}
-      >
-        {children}
-      </div>
+    <main className={`os-page ${MAX_WIDTH_MAP[maxWidth]} ${className}`}>
+      {children}
     </main>
   );
 }
@@ -116,7 +88,7 @@ export function PageHeader({
   accent = "zinc",
 }: PageHeaderProps) {
   return (
-    <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 mb-6 border-b border-white/[0.06]">
+    <header className="os-page-head">
       <div className="space-y-1.5 min-w-0">
         {eyebrow && (
           <div
@@ -134,20 +106,20 @@ export function PageHeader({
               {icon}
             </span>
           )}
-          <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
             {title}
           </h1>
           {badge}
         </div>
         {subtitle && (
-          <p className="text-xs sm:text-sm text-zinc-400 max-w-2xl">
+          <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
             {subtitle}
           </p>
         )}
       </div>
 
       {actions && (
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
           {actions}
         </div>
       )}
@@ -176,19 +148,20 @@ export function SurfacePanel({
 }: SurfacePanelProps) {
   return (
     <section
-      className={`bg-[#111113] border border-white/[0.06] rounded-2xl overflow-hidden ${ACCENT_TOP_BORDER[accent]} ${className}`}
+      data-accent={accent}
+      className={`os-panel min-w-0 overflow-hidden ${className}`}
     >
       {(title || action) && (
-        <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.06] flex items-center justify-between gap-3">
+        <div className="os-panel-head">
           <div className="flex items-center gap-2 min-w-0">
             {icon && <span className="text-zinc-400 shrink-0">{icon}</span>}
             {title && (
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300 truncate">
+              <h2 className="text-sm font-semibold text-zinc-100 leading-snug">
                 {title}
               </h2>
             )}
           </div>
-          {action && <div className="shrink-0">{action}</div>}
+          {action && <div className="os-panel-action">{action}</div>}
         </div>
       )}
       <div className={noPadding ? "" : "p-4 sm:p-5"}>{children}</div>
@@ -215,15 +188,15 @@ export function StatCard({
 }: StatCardProps) {
   return (
     <div
-      className={`bg-[#111113] border border-white/[0.06] rounded-2xl p-4 flex flex-col justify-between gap-2 ${ACCENT_TOP_BORDER[accent]} ${className}`}
+      className={`os-panel os-stat min-w-0 p-4 flex flex-col justify-between gap-2 ${className}`}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
           {label}
         </span>
-        {icon && <span className="text-zinc-400">{icon}</span>}
+        {icon && <span className={ACCENT_EYEBROW[accent]}>{icon}</span>}
       </div>
-      <div className="text-xl sm:text-2xl font-bold text-white tracking-tight tabular-nums">
+      <div className="os-stat-value text-white font-semibold tracking-tight tabular-nums">
         {value}
       </div>
       {hint && <span className="text-xs text-zinc-500">{hint}</span>}
@@ -249,11 +222,12 @@ export function FilterPill({
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors shrink-0 border ${
+      className={`os-filter inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium transition-colors shrink-0 border ${
         active
           ? ACCENT_PILL[accent]
-          : "bg-[#111113] text-zinc-400 border-white/[0.06] hover:text-zinc-200 hover:border-white/[0.12]"
+          : "bg-surface text-zinc-400 border-white/[0.06] hover:text-zinc-200 hover:border-white/[0.12]"
       } ${className}`}
     >
       {children}
@@ -275,7 +249,7 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <div className="py-12 px-6 text-center flex flex-col items-center justify-center gap-2.5 bg-[#111113] border border-dashed border-white/[0.08] rounded-2xl">
+    <div className="py-9 px-4 text-center flex flex-col items-center justify-center gap-2.5 bg-surface border border-dashed border-white/[0.08] rounded-2xl">
       {icon && (
         <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-center text-zinc-400 mb-1">
           {icon}

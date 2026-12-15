@@ -11,9 +11,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
-      'next/link': path.resolve(__dirname, './src/lib/next-compat'),
-      'next/navigation': path.resolve(__dirname, './src/lib/next-compat'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   server: {

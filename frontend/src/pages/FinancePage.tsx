@@ -8,7 +8,7 @@ export default function FinanceHub() {
       <PageHeader
         eyebrow="Finanças"
         icon={<Wallet className="w-3.5 h-3.5" />}
-        title="Finanças & Assinaturas"
+        title="Finanças"
         subtitle="Acompanhe seus gastos recorrentes, datas de vencimento e distribuição de custos mensais."
         accent="cyan"
       />

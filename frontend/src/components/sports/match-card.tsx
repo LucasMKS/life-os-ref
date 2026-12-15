@@ -76,11 +76,11 @@ export const MatchCard = memo(function MatchCard({ match, isFavorite, onClick }:
           onClick(match);
         }
       }}
-      className={`relative group bg-[#131316] hover:bg-[#17171b] border rounded-2xl p-4 transition-all duration-200 flex flex-col justify-between ${
+      className={`relative group bg-surface hover:bg-raised border rounded-2xl p-4 transition-all duration-200 flex flex-col justify-between ${
         onClick ? "cursor-pointer hover:border-emerald-500/40 hover:shadow-[0_0_25px_rgba(16,185,129,0.12)]" : ""
       } ${
         isLive
-          ? "border-emerald-500/35 bg-gradient-to-br from-emerald-950/20 via-[#131316] to-[#131316] shadow-[0_0_20px_rgba(16,185,129,0.08)]"
+          ? "border-emerald-500/35 bg-gradient-to-br from-emerald-950/20 via-surface to-surface shadow-[0_0_20px_rgba(16,185,129,0.08)]"
           : isFavorite || match.isUserTrackedMatch
           ? "border-emerald-500/25 bg-emerald-950/10"
           : "border-white/[0.06] hover:border-white/15"

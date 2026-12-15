@@ -19,7 +19,7 @@ interface GamingNews {
 }
 
 const NewsSkeleton = () => (
-  <div className="p-4 bg-[#09090b] rounded-xl border border-white/[0.06] animate-pulse flex flex-col gap-2">
+  <div className="p-4 bg-canvas rounded-xl border border-white/[0.06] animate-pulse flex flex-col gap-2">
     <div className="flex justify-between items-start mb-1">
       <div className="h-4 w-16 bg-white/[0.06] rounded" />
       <div className="h-3.5 w-12 bg-white/[0.05] rounded" />
@@ -146,14 +146,14 @@ export function GamingNewsTab() {
                 href={safeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group flex flex-col p-4 bg-[#09090b] rounded-xl border border-white/[0.06] hover:border-white/[0.12] hover:bg-white/[0.02] transition-colors"
+                className="group flex flex-col p-4 bg-canvas rounded-xl border border-white/[0.06] hover:border-white/[0.12] hover:bg-white/[0.02] transition-colors"
               >
                 {cardContent}
               </a>
             ) : (
               <div
                 key={item.id}
-                className="group flex flex-col p-4 bg-[#09090b] rounded-xl border border-white/[0.06]"
+                className="group flex flex-col p-4 bg-canvas rounded-xl border border-white/[0.06]"
               >
                 {cardContent}
               </div>

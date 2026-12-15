@@ -12,10 +12,8 @@ import {
   Tv,
 } from "lucide-react";
 import { EmptyState, SurfacePanel } from "@/components/ui/page-shell";
-import {
-  MediaPoster,
-  buildLmsMediaUrl,
-} from "@/components/media/media-poster";
+import { MediaPoster } from "@/components/media/media-poster";
+import { buildLmsMediaUrl } from "@/lib/media-urls";
 import { radarApi } from "@/lib/api";
 import {
   formatDateToDDMM,
@@ -61,11 +59,11 @@ export function ReleaseRadarWidget() {
         title="Radar de Lançamentos"
         icon={<Calendar className="w-4 h-4 text-purple-400" />}
         action={
-          <span className="text-[10px] uppercase tracking-wider text-purple-300 font-semibold bg-purple-500/10 px-2.5 py-1 rounded-lg border border-purple-500/20">
+          <span className="text-[11px] uppercase tracking-wide text-purple-300 font-semibold bg-purple-500/10 px-2.5 py-1 rounded-lg border border-purple-500/20">
             Sua Watchlist
           </span>
         }
-        className="w-full flex flex-col min-h-[280px] border-t-2 border-t-purple-500/60"
+        className="w-full flex flex-col min-h-[280px]"
       >
         {isLoading ? (
           <div className="w-full flex flex-col items-center justify-center gap-2.5 py-14">
@@ -87,14 +85,15 @@ export function ReleaseRadarWidget() {
               return (
                 <div
                   key={item.id}
-                  onClick={() => handleOpenSchedule(item)}
-                  className={`cursor-pointer relative group shrink-0 w-[135px] sm:w-[155px] md:w-[185px] flex flex-col gap-2.5 snap-start rounded-xl p-1.5 transition-colors ${
+
+                  className={`cursor-pointer relative group shrink-0 w-[120px] sm:w-[132px] flex flex-col gap-2.5 snap-start rounded-xl p-1.5 transition-colors ${
                     isToday
                       ? "bg-emerald-500/[0.07] border border-emerald-500/25"
                       : "hover:bg-white/[0.03] border border-transparent hover:border-white/[0.08]"
                   }`}
                 >
-                  <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden border border-white/[0.06] bg-[#161619]">
+                  <button type="button" aria-label={"Ver datas de " + item.title} className="absolute inset-0 z-10 rounded-xl" onClick={() => handleOpenSchedule(item)} />
+                  <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden border border-white/[0.06] bg-raised">
                     <MediaPoster
                       src={item.posterUrl}
                       alt={item.title}
@@ -102,7 +101,7 @@ export function ReleaseRadarWidget() {
                     />
 
                     {item.type === "SERIES" && totalEps > 1 && (
-                      <div className="absolute top-2 left-2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-[#09090b]/90 text-zinc-200 border border-white/[0.1]">
+                      <div className="absolute top-2 left-2 pointer-events-none z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-canvas/90 text-zinc-200 border border-white/[0.1]">
                         <CalendarDays className="w-2.5 h-2.5" />
                         <span>+{totalEps - 1} eps</span>
                       </div>
@@ -119,14 +118,14 @@ export function ReleaseRadarWidget() {
                             "noopener,noreferrer",
                           );
                         }}
-                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-[#09090b]/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/[0.1] opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-canvas/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/[0.1] focus-visible:opacity-100 transition-opacity z-20"
                         title="Abrir no LMS Filmes"
                       >
                         <ExternalLink className="w-3 h-3" />
                       </button>
                     )}
 
-                    <div className="hidden lg:flex absolute inset-0 bg-gradient-to-t from-[#09090b]/95 via-[#09090b]/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 items-end p-2.5 pointer-events-none">
+                    <div className="hidden lg:flex absolute inset-0 bg-gradient-to-t from-canvas/95 via-canvas/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 items-end p-2.5 pointer-events-none">
                       <p className="text-[11px] text-zinc-300 line-clamp-4 leading-snug">
                         {item.description || "Clique para ver detalhes e datas."}
                       </p>
@@ -136,7 +135,7 @@ export function ReleaseRadarWidget() {
                       className={`absolute top-2 right-2 px-1.5 py-0.5 rounded-md text-[9px] md:text-[10px] font-bold tracking-wider uppercase border ${
                         isToday
                           ? "bg-emerald-500/90 text-zinc-950 border-emerald-400"
-                          : "bg-[#09090b]/90 text-zinc-200 border-white/[0.1]"
+                          : "bg-canvas/90 text-zinc-200 border-white/[0.1]"
                       }`}
                     >
                       {daysUntil}

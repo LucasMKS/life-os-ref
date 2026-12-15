@@ -3,7 +3,7 @@ import { SportsFavoritesManager } from "@/components/sports/sports-favorites-man
 
 export default function SportsFavoritesPage() {
   return (
-    <PageShell maxWidth="7xl">
+    <PageShell className="os-favorites" maxWidth="7xl">
       <SportsFavoritesManager />
     </PageShell>
   );

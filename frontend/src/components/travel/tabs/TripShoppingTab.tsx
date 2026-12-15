@@ -331,7 +331,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
               placeholder="Nova lista..."
-              className="bg-[#09090b] border border-white/25 rounded-xl px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none w-40"
+              className="bg-canvas border border-white/25 rounded-xl px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none w-40"
             />
             <button
               type="submit"
@@ -360,7 +360,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
       </div>
 
       {/* Quick Add Bar */}
-      <div className="rounded-xl border border-white/[0.06] bg-[#09090b] p-3 sm:p-3.5">
+      <div className="rounded-xl border border-white/[0.06] bg-canvas p-3 sm:p-3.5">
         <form onSubmit={handleQuickAdd} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <div className="relative shrink-0 sm:w-44">
             <select
@@ -371,7 +371,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
                   setActiveCategory(e.target.value);
                 }
               }}
-              className="w-full appearance-none bg-[#111113] border border-white/[0.08] rounded-xl px-3 py-2.5 text-xs font-medium text-zinc-200 focus:outline-none focus:border-white/25 cursor-pointer"
+              className="w-full appearance-none bg-surface border border-white/[0.08] rounded-xl px-3 py-2.5 text-xs font-medium text-zinc-200 focus:outline-none focus:border-white/25 cursor-pointer"
             >
               {categories.length === 0 ? (
                 <option value="Geral">Categoria: Geral</option>
@@ -401,7 +401,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
               value={quickItemText}
               onChange={(e) => setQuickItemText(e.target.value)}
               placeholder={`Adicionar item em "${effectiveAddCategory}"...`}
-              className="w-full bg-[#111113] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
+              className="w-full bg-surface border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
             />
           </div>
 
@@ -441,7 +441,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
       </div>
 
       {/* Overview, Filters and Bulk Actions Toolbar */}
-      <div className="rounded-xl border border-white/[0.06] bg-[#09090b] p-3.5 space-y-3">
+      <div className="rounded-xl border border-white/[0.06] bg-canvas p-3.5 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex-1 max-w-md">
             <div className="flex items-center justify-between text-xs mb-1.5">
@@ -503,7 +503,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
               placeholder="Buscar item, categoria ou loja..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-[#111113] border border-white/[0.06] rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
+              className="w-full bg-surface border border-white/[0.06] rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
             />
           </div>
 
@@ -539,7 +539,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
           }
         />
       ) : activeCategory !== "ALL" ? (
-        <div className="bg-[#09090b] border border-white/[0.06] rounded-2xl overflow-hidden divide-y divide-white/[0.05]">
+        <div className="bg-canvas border border-white/[0.06] rounded-2xl overflow-hidden divide-y divide-white/[0.05]">
           {filteredItems.map((item) => (
             <ShoppingListItemRow
               key={item.id}
@@ -566,9 +566,9 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
             return (
               <div
                 key={groupName}
-                className="bg-[#09090b] border border-white/[0.06] rounded-2xl overflow-hidden"
+                className="bg-canvas border border-white/[0.06] rounded-2xl overflow-hidden"
               >
-                <div className="flex items-center justify-between px-4 py-2.5 bg-[#111113] border-b border-white/[0.06]">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-surface border-b border-white/[0.06]">
                   <div className="flex items-center gap-2">
                     <Tag size={13} className="text-zinc-400" />
                     <h3 className="text-xs font-semibold text-white tracking-wide uppercase">
@@ -626,7 +626,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
             onClick={() => setIsBatchModalOpen(false)}
             className="absolute inset-0 bg-black/80"
           />
-          <div className="relative w-full max-w-lg bg-[#111113] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-2xl z-10 space-y-4">
+          <div className="relative w-full max-w-lg bg-surface border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-2xl z-10 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
               <div className="flex items-center gap-2">
                 <ClipboardList className="text-zinc-400" size={18} />
@@ -654,7 +654,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
                 value={batchCategory}
                 onChange={(e) => setBatchCategory(e.target.value)}
                 placeholder="Ex: Farmácia, Supermercado, Lembranças..."
-                className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25"
+                className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25"
               />
             </div>
 
@@ -667,7 +667,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
                 value={batchText}
                 onChange={(e) => setBatchText(e.target.value)}
                 placeholder={`Protetor solar FPS 50\nAdaptador de tomada internacional\nGarrafas de água mineral`}
-                className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl p-3 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-white/25 font-mono leading-relaxed resize-y"
+                className="w-full bg-canvas border border-white/[0.08] rounded-xl p-3 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-white/25 font-mono leading-relaxed resize-y"
               />
             </div>
 
@@ -703,7 +703,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
             onClick={() => setDetailedModalItem(null)}
             className="absolute inset-0 bg-black/80"
           />
-          <div className="relative w-full max-w-md bg-[#111113] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-2xl z-10 space-y-4">
+          <div className="relative w-full max-w-md bg-surface border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-2xl z-10 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Edit3 className="text-zinc-400" size={16} />
@@ -730,7 +730,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
                   onChange={(e) =>
                     setDetailedModalItem({ ...detailedModalItem, name: e.target.value })
                   }
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-white/25"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-white/25"
                 />
               </div>
 
@@ -745,7 +745,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
                     setDetailedModalItem({ ...detailedModalItem, category: e.target.value })
                   }
                   placeholder="Ex: Supermercado, Farmácia..."
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-white/25"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-white/25"
                 />
               </div>
 
@@ -765,7 +765,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
                       })
                     }
                     placeholder="0,00"
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-white/25"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-white/25"
                   />
                 </div>
 
@@ -778,7 +778,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
                     onChange={(e) =>
                       setDetailedModalItem({ ...detailedModalItem, currency: e.target.value })
                     }
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/25"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/25"
                   >
                     <option value="BRL">R$ (BRL)</option>
                     <option value="USD">$ (USD)</option>
@@ -803,7 +803,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
                     })
                   }
                   placeholder="Ex: Supermercado Local, Farmácia Central..."
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-white/25"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-white/25"
                 />
               </div>
 
@@ -821,7 +821,7 @@ export function TripShoppingTab({ items, onSaveShopping }: TripShoppingTabProps)
                     })
                   }
                   placeholder="Marca, tamanho, sabor ou recomendações..."
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-white/25"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-white/25"
                 />
               </div>
 
@@ -878,7 +878,7 @@ function ShoppingListItemRow({
   return (
     <div
       className={`group flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors ${
-        item.purchased ? "bg-[#09090b] text-zinc-500" : "hover:bg-white/[0.02] text-zinc-200"
+        item.purchased ? "bg-canvas text-zinc-500" : "hover:bg-white/[0.02] text-zinc-200"
       }`}
     >
       <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -904,7 +904,7 @@ function ShoppingListItemRow({
                 if (e.key === "Enter") onSaveEdit();
                 if (e.key === "Escape") onCancelEdit();
               }}
-              className="bg-[#111113] border border-white/25 rounded-lg px-2 py-1 text-xs text-white focus:outline-none w-full"
+              className="bg-surface border border-white/25 rounded-lg px-2 py-1 text-xs text-white focus:outline-none w-full"
             />
             <button
               type="button"

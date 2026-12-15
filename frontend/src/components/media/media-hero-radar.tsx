@@ -12,10 +12,8 @@ import {
   Tv,
 } from "lucide-react";
 import { EmptyState, SurfacePanel } from "@/components/ui/page-shell";
-import {
-  MediaPoster,
-  buildLmsMediaUrl,
-} from "@/components/media/media-poster";
+import { MediaPoster } from "@/components/media/media-poster";
+import { buildLmsMediaUrl } from "@/lib/media-urls";
 import { radarApi } from "@/lib/api";
 import {
   formatDateToDDMM,
@@ -99,7 +97,7 @@ export function MediaHeroRadar() {
                       : "hover:bg-white/[0.03] border border-transparent hover:border-white/[0.08]"
                   }`}
                 >
-                  <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden border border-white/[0.06] bg-[#161619]">
+                  <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden border border-white/[0.06] bg-raised">
                     <MediaPoster
                       src={item.posterUrl}
                       alt={item.title}
@@ -107,7 +105,7 @@ export function MediaHeroRadar() {
                     />
 
                     {item.type === "SERIES" && totalEps > 1 && (
-                      <div className="absolute top-2 left-2 z-10 flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#09090b]/90 text-zinc-200 border border-white/[0.1]">
+                      <div className="absolute top-2 left-2 z-10 flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-canvas/90 text-zinc-200 border border-white/[0.1]">
                         <CalendarDays className="w-3 h-3" />
                         <span>+{totalEps - 1} eps</span>
                       </div>
@@ -124,14 +122,14 @@ export function MediaHeroRadar() {
                             "noopener,noreferrer",
                           );
                         }}
-                        className="absolute bottom-2 right-2 p-2 rounded-xl bg-[#09090b]/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/[0.1] opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                        className="absolute bottom-2 right-2 p-2 rounded-xl bg-canvas/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/[0.1] opacity-0 group-hover:opacity-100 transition-opacity z-10"
                         title="Abrir no LMS Filmes"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                       </button>
                     )}
 
-                    <div className="hidden lg:flex absolute inset-0 bg-gradient-to-t from-[#09090b]/95 via-[#09090b]/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 items-end p-3 pointer-events-none">
+                    <div className="hidden lg:flex absolute inset-0 bg-gradient-to-t from-canvas/95 via-canvas/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 items-end p-3 pointer-events-none">
                       <p className="text-[11px] text-zinc-300 line-clamp-5 leading-snug">
                         {item.description ||
                           "Clique para ver detalhes e cronograma."}
@@ -145,7 +143,7 @@ export function MediaHeroRadar() {
                         </span>
                       </div>
                     ) : (
-                      <div className="absolute top-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase border bg-[#09090b]/90 text-zinc-200 border-white/[0.1]">
+                      <div className="absolute top-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase border bg-canvas/90 text-zinc-200 border-white/[0.1]">
                         {daysUntil}
                       </div>
                     )}

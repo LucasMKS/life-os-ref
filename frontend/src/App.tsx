@@ -1,31 +1,36 @@
+import { lazy, Suspense, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import Providers from './providers';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import { BottomNav } from '@/components/bottom-nav';
+import { AppFrame } from '@/components/navbar';
+import { readTheme, type Theme } from '@/lib/preferences';
 
-import HomePage from '@/pages/HomePage';
-import LoginPage from '@/pages/LoginPage';
-import AuthCallbackPage from '@/pages/AuthCallbackPage';
-import F1Page from '@/pages/F1Page';
-import FinancePage from '@/pages/FinancePage';
-import GamingPage from '@/pages/GamingPage';
-import MediaPage from '@/pages/MediaPage';
-import NotesPage from '@/pages/NotesPage';
-import NotificationsPage from '@/pages/NotificationsPage';
-import ReadingPage from '@/pages/ReadingPage';
-import BookDetailPage from '@/pages/BookDetailPage';
-import SportsPage from '@/pages/SportsPage';
-import SportsFavoritesPage from '@/pages/SportsFavoritesPage';
-import TravelPage from '@/pages/TravelPage';
-import TripDetailPage from '@/pages/TripDetailPage';
+const HomePage = lazy(() => import('@/pages/HomePage'));
+const LoginPage = lazy(() => import('@/pages/LoginPage'));
+const AuthCallbackPage = lazy(() => import('@/pages/AuthCallbackPage'));
+const F1Page = lazy(() => import('@/pages/F1Page'));
+const FinancePage = lazy(() => import('@/pages/FinancePage'));
+const GamingPage = lazy(() => import('@/pages/GamingPage'));
+const MediaPage = lazy(() => import('@/pages/MediaPage'));
+const NotesPage = lazy(() => import('@/pages/NotesPage'));
+const NotificationsPage = lazy(() => import('@/pages/NotificationsPage'));
+const ReadingPage = lazy(() => import('@/pages/ReadingPage'));
+const BookDetailPage = lazy(() => import('@/pages/BookDetailPage'));
+const SportsPage = lazy(() => import('@/pages/SportsPage'));
+const SportsFavoritesPage = lazy(() => import('@/pages/SportsFavoritesPage'));
+const TravelPage = lazy(() => import('@/pages/TravelPage'));
+const TripDetailPage = lazy(() => import('@/pages/TripDetailPage'));
 
 export default function App() {
+  const [theme, setTheme] = useState<Theme>(readTheme);
   return (
     <Providers>
       <BrowserRouter>
-        <div className="bg-[#09090b] text-white min-h-screen pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0">
+        <div className="min-h-screen">
           <ProtectedRoute>
+            <AppFrame theme={theme} setTheme={setTheme}>
+            <Suspense fallback={<p role="status" className="p-6 text-zinc-400">Carregando página…</p>}>
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/login" element={<LoginPage />} />
@@ -44,9 +49,10 @@ export default function App() {
               <Route path="/travel/:id" element={<TripDetailPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-            <BottomNav />
+            </Suspense>
+            </AppFrame>
           </ProtectedRoute>
-          <Toaster theme="dark" richColors position="top-right" />
+          <Toaster theme={theme === "light" ? "light" : "dark"} richColors position="top-right" />
         </div>
       </BrowserRouter>
     </Providers>

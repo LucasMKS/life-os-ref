@@ -47,7 +47,7 @@ function LibraryGameCover({ appid, name }: { appid: number; name: string }) {
 
   if (!src || failed) {
     return (
-      <div className="w-full h-full flex items-center justify-center text-zinc-700 bg-[#09090b]">
+      <div className="w-full h-full flex items-center justify-center text-zinc-700 bg-canvas">
         <Gamepad2 className="w-6 h-6" />
       </div>
     );
@@ -179,7 +179,7 @@ export function SteamLibraryModal({ isOpen, onClose }: SteamLibraryModalProps) {
         role="dialog"
         aria-modal="true"
         aria-label="Biblioteca Steam"
-        className="relative w-full max-w-5xl bg-[#111113] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] z-10"
+        className="relative w-full max-w-5xl bg-surface border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] z-10"
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 sm:p-5 border-b border-white/[0.06]">
@@ -211,7 +211,7 @@ export function SteamLibraryModal({ isOpen, onClose }: SteamLibraryModalProps) {
         </div>
 
         {/* Search & Filter Bar */}
-        <div className="p-4 sm:px-5 sm:py-3.5 border-b border-white/[0.06] bg-[#09090b]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-4 sm:px-5 sm:py-3.5 border-b border-white/[0.06] bg-canvas/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative w-full sm:max-w-xs">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
             <input
@@ -222,7 +222,7 @@ export function SteamLibraryModal({ isOpen, onClose }: SteamLibraryModalProps) {
                 setLibraryPage(0);
               }}
               placeholder="Buscar jogo..."
-              className="w-full bg-[#111113] border border-white/[0.08] focus:border-white/25 rounded-xl pl-9 pr-3.5 py-2 text-xs sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none transition-colors"
+              className="w-full bg-surface border border-white/[0.08] focus:border-white/25 rounded-xl pl-9 pr-3.5 py-2 text-xs sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none transition-colors"
               autoFocus
             />
           </div>
@@ -273,7 +273,7 @@ export function SteamLibraryModal({ isOpen, onClose }: SteamLibraryModalProps) {
               {Array.from({ length: 10 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="bg-[#09090b] border border-white/[0.06] rounded-2xl p-2.5 animate-pulse"
+                  className="bg-canvas border border-white/[0.06] rounded-2xl p-2.5 animate-pulse"
                 >
                   <div className="aspect-video bg-white/[0.05] rounded-xl mb-2" />
                   <div className="h-3.5 bg-white/[0.05] rounded w-3/4 mb-1.5" />
@@ -295,13 +295,13 @@ export function SteamLibraryModal({ isOpen, onClose }: SteamLibraryModalProps) {
                 return (
                   <div
                     key={game.appid}
-                    className={`group bg-[#09090b] border rounded-2xl p-2.5 transition-colors flex flex-col ${
+                    className={`group bg-canvas border rounded-2xl p-2.5 transition-colors flex flex-col ${
                       isMonitored
                         ? "border-emerald-500/30"
                         : "border-white/[0.06] hover:border-white/[0.12]"
                     }`}
                   >
-                    <div className="relative aspect-video mb-2 rounded-xl overflow-hidden bg-[#111113]">
+                    <div className="relative aspect-video mb-2 rounded-xl overflow-hidden bg-surface">
                       <LibraryGameCover
                         appid={game.appid}
                         name={game.name || "Jogo Steam"}
@@ -370,7 +370,7 @@ export function SteamLibraryModal({ isOpen, onClose }: SteamLibraryModalProps) {
 
         {/* Pagination Footer */}
         {totalPages > 1 && (
-          <div className="p-3 sm:px-5 border-t border-white/[0.06] bg-[#09090b]/60 flex items-center justify-between">
+          <div className="p-3 sm:px-5 border-t border-white/[0.06] bg-canvas/60 flex items-center justify-between">
             <span className="text-xs text-zinc-500 tabular-nums">
               Página {libraryPage + 1} de {totalPages}
             </span>

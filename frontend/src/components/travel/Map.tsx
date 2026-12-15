@@ -491,19 +491,19 @@ export default function TravelMap({
   }, [visiblePoints]);
 
   return (
-    <div className="w-full h-full rounded-2xl overflow-hidden border border-white/[0.06] bg-[#09090b] relative flex flex-col">
+    <div className="w-full h-full rounded-2xl overflow-hidden border border-white/[0.06] bg-canvas relative flex flex-col">
       <div ref={mapContainerRef} className="w-full h-full min-h-[360px] sm:min-h-[500px]" />
 
       {/* Loading Overlay */}
       {loading && (
-        <div className="absolute top-3 left-3 z-[1000] bg-[#111113]/95 border border-white/[0.08] px-3.5 py-2 rounded-xl flex items-center gap-2.5 text-xs text-zinc-200 shadow-lg">
+        <div className="absolute top-3 left-3 z-[1000] bg-surface/95 border border-white/[0.08] px-3.5 py-2 rounded-xl flex items-center gap-2.5 text-xs text-zinc-200 shadow-lg">
           <div className="w-3.5 h-3.5 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin" />
           <span>Localizando pontos no mapa...</span>
         </div>
       )}
 
       {/* Floating Info Bottom Bar */}
-      <div className="absolute bottom-3 left-3 right-3 z-[1000] bg-[#111113]/95 border border-white/[0.08] px-3.5 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shadow-lg">
+      <div className="absolute bottom-3 left-3 right-3 z-[1000] bg-surface/95 border border-white/[0.08] px-3.5 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs shadow-lg">
         <div className="flex flex-wrap items-center gap-3.5 text-[11px] text-zinc-300">
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-zinc-100 inline-block" />

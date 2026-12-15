@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Sliders,
@@ -26,7 +26,7 @@ import { UserNotificationSettings } from "@/lib/types";
 import { SurfacePanel } from "@/components/ui/page-shell";
 import { toast } from "sonner";
 
-export const DEFAULT_NOTIFICATION_SETTINGS: UserNotificationSettings = {
+const DEFAULT_NOTIFICATION_SETTINGS: UserNotificationSettings = {
   userId: "",
   telegramChatId: "",
   telegramEnabled: true,
@@ -148,10 +148,12 @@ const SCHEDULE_FIELDS: {
 ];
 
 function Switch({
+  label,
   checked,
   onCheckedChange,
   disabled = false,
 }: {
+  label: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -160,6 +162,7 @@ function Switch({
     <button
       type="button"
       role="switch"
+      aria-label={label}
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
@@ -192,28 +195,25 @@ function TelegramIcon({ className }: { className?: string }) {
 
 export function NotificationSettingsView() {
   const queryClient = useQueryClient();
-  const [formState, setFormState] = useState<UserNotificationSettings>(DEFAULT_NOTIFICATION_SETTINGS);
+  const [draft, setDraft] = useState<UserNotificationSettings | null>(null);
   const [isTestingTelegram, setIsTestingTelegram] = useState(false);
 
-  const { data, isLoading } = useQuery<UserNotificationSettings>({
+  const { data, isLoading, isError, refetch } = useQuery<UserNotificationSettings>({
     queryKey: ["notification-settings"],
     queryFn: notificationSettingsApi.getSettings,
     staleTime: 1000 * 60 * 5,
   });
 
-  useEffect(() => {
-    if (data) {
-      setFormState({
-        ...DEFAULT_NOTIFICATION_SETTINGS,
-        ...data,
-        telegramChatId: data.telegramChatId ?? "",
-      });
-    }
-  }, [data]);
+  const formState = draft ?? {
+    ...DEFAULT_NOTIFICATION_SETTINGS,
+    ...data,
+    telegramChatId: data?.telegramChatId ?? "",
+  };
 
   const updateMutation = useMutation({
     mutationFn: notificationSettingsApi.updateSettings,
-    onSuccess: (updated) => {
+    onSuccess: (updated, submitted) => {
+      setDraft(current => current === submitted ? null : current);
       queryClient.setQueryData(["notification-settings"], updated);
       queryClient.invalidateQueries({ queryKey: ["notification-settings"] });
       toast.success("Preferências de notificação e horários salvos com sucesso!");
@@ -256,11 +256,11 @@ export function NotificationSettingsView() {
   };
 
   const handleResetToDefaults = () => {
-    setFormState((prev) => ({
+    setDraft({
       ...DEFAULT_NOTIFICATION_SETTINGS,
-      userId: prev.userId,
-      telegramChatId: prev.telegramChatId,
-    }));
+      userId: formState.userId,
+      telegramChatId: formState.telegramChatId,
+    });
     toast.info(
       "Horários e preferências restaurados para o padrão do sistema. Clique em 'Salvar' para aplicar."
     );
@@ -270,9 +270,15 @@ export function NotificationSettingsView() {
     key: K,
     val: UserNotificationSettings[K]
   ) => {
-    setFormState((prev) => ({ ...prev, [key]: val }));
+    setDraft(previous => ({ ...(previous ?? formState), [key]: val }));
   };
 
+  if (isError && !data && !draft) {
+    return <SurfacePanel>
+      <p role="alert" className="mb-3 text-sm">Não foi possível consultar suas preferências.</p>
+      <button type="button" className="os-primary" onClick={() => refetch()}>Tentar novamente</button>
+    </SurfacePanel>;
+  }
   if (isLoading) {
     return (
       <SurfacePanel>
@@ -292,7 +298,7 @@ export function NotificationSettingsView() {
           <div>
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
               <Sliders size={16} className="text-zinc-400" />
-              <span>Preferências de Alertas & Schedulers</span>
+              <span>Preferências de alertas e horários</span>
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">
               Os horários configurados aqui entram em vigor dinamicamente nos próximos ciclos do sistema.
@@ -347,7 +353,7 @@ export function NotificationSettingsView() {
                   </h3>
                   {formState.telegramChatId ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                      <Check size={10} /> Conectado
+                      <Check size={10} /> ID informado
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-white/[0.05] border border-white/[0.08] text-zinc-400">
@@ -361,6 +367,7 @@ export function NotificationSettingsView() {
               </div>
             </div>
             <Switch
+              label="Integração com Telegram"
               checked={formState.telegramEnabled}
               onCheckedChange={(val) => updateField("telegramEnabled", val)}
             />
@@ -369,16 +376,17 @@ export function NotificationSettingsView() {
           {formState.telegramEnabled && (
             <div className="pt-3 border-t border-white/[0.06] space-y-3">
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label htmlFor="notification-telegram-id" className="block text-xs font-medium text-zinc-300 mb-1.5">
                   Seu Telegram Chat ID
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
+                    id="notification-telegram-id"
                     placeholder="Ex: 123456789"
                     value={formState.telegramChatId}
                     onChange={(e) => updateField("telegramChatId", e.target.value)}
-                    className="flex-1 bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-white/25 font-mono transition-colors"
+                    className="flex-1 bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-white/25 font-mono transition-colors"
                   />
                   <button
                     type="button"
@@ -401,7 +409,7 @@ export function NotificationSettingsView() {
                 </div>
               </div>
 
-              <div className="p-3 bg-[#09090b] border border-white/[0.06] rounded-xl text-xs text-zinc-400 flex items-start gap-2.5">
+              <div className="p-3 bg-canvas border border-white/[0.06] rounded-xl text-xs text-zinc-400 flex items-start gap-2.5">
                 <Info size={15} className="text-zinc-400 shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <p>
@@ -434,7 +442,7 @@ export function NotificationSettingsView() {
           {MODULE_TOGGLES.map(({ key, title, description, Icon, iconClass }) => (
             <div
               key={key}
-              className="flex items-center justify-between gap-3 p-3.5 bg-[#111113] border border-white/[0.06] rounded-2xl hover:border-white/[0.12] transition-colors"
+              className="flex items-center justify-between gap-3 p-3.5 bg-surface border border-white/[0.06] rounded-2xl hover:border-white/[0.12] transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-center shrink-0">
@@ -446,6 +454,7 @@ export function NotificationSettingsView() {
                 </div>
               </div>
               <Switch
+                label={title}
                 checked={formState[key]}
                 onCheckedChange={(val) => updateField(key, val)}
               />
@@ -470,22 +479,23 @@ export function NotificationSettingsView() {
           {SCHEDULE_FIELDS.map(({ key, label, defaultTime, Icon, iconClass }) => (
             <div
               key={key}
-              className="p-3.5 bg-[#111113] border border-white/[0.06] rounded-2xl space-y-2"
+              className="p-3.5 bg-surface border border-white/[0.06] rounded-2xl space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Icon size={14} className={`${iconClass} shrink-0`} />
-                  <span className="text-xs font-medium text-zinc-200 truncate">{label}</span>
+                  <label htmlFor={key} className="text-xs font-medium text-zinc-200">{label}</label>
                 </div>
                 <span className="text-[10px] text-zinc-500 shrink-0 tabular-nums">
                   Padrão: {defaultTime}
                 </span>
               </div>
               <input
+                id={key}
                 type="time"
                 value={formState[key]}
                 onChange={(e) => updateField(key, e.target.value)}
-                className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-1.5 text-sm font-mono text-white focus:outline-none focus:border-white/25 [color-scheme:dark] transition-colors"
+                className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-1.5 text-sm font-mono text-white focus:outline-none focus:border-white/25 [color-scheme:dark] transition-colors"
               />
             </div>
           ))}
@@ -510,6 +520,7 @@ export function NotificationSettingsView() {
               </div>
             </div>
             <Switch
+              label="Não perturbe"
               checked={formState.quietHoursEnabled}
               onCheckedChange={(val) => updateField("quietHoursEnabled", val)}
             />
@@ -519,25 +530,27 @@ export function NotificationSettingsView() {
             <div className="pt-3 border-t border-white/[0.06]">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label htmlFor="quietHoursStart" className="block text-xs font-medium text-zinc-300 mb-1.5">
                     Início do Silêncio
                   </label>
                   <input
+                    id="quietHoursStart"
                     type="time"
                     value={formState.quietHoursStart}
                     onChange={(e) => updateField("quietHoursStart", e.target.value)}
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-white/25 [color-scheme:dark] transition-colors"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-white/25 [color-scheme:dark] transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label htmlFor="quietHoursEnd" className="block text-xs font-medium text-zinc-300 mb-1.5">
                     Término do Silêncio
                   </label>
                   <input
+                    id="quietHoursEnd"
                     type="time"
                     value={formState.quietHoursEnd}
                     onChange={(e) => updateField("quietHoursEnd", e.target.value)}
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-white/25 [color-scheme:dark] transition-colors"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-white/25 [color-scheme:dark] transition-colors"
                   />
                 </div>
               </div>

@@ -44,6 +44,29 @@ public class QuickNoteService {
     @Value("${app.public-url:https://api-lifeos.lucasmks.com.br}")
     private String publicUrl;
 
+    private static final String UPLOAD = "/api/v1/notes/uploads/";
+
+    private void validateExternalImage(String url) {
+        if (url != null && url.contains(UPLOAD)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Use o envio de arquivo para anexos locais");
+        }
+    }
+
+    public Path attachment(String userId, String id) {
+        if (userId == null || userId.isBlank()) throw new NoSuchElementException();
+        String url = repository.findById(id)
+                .filter(note -> userId.equals(note.getUserId()))
+                .map(QuickNote::getImageUrl)
+                .filter(value -> value.contains(UPLOAD))
+                .orElseThrow(NoSuchElementException::new);
+        String name = url.substring(url.indexOf(UPLOAD) + UPLOAD.length());
+        if (!name.matches("[a-fA-F0-9-]{36}_[a-zA-Z0-9._-]*")) throw new NoSuchElementException();
+        Path file = Paths.get(uploadDir).resolve(name);
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw new NoSuchElementException();
+        return file;
+    }
+
     public List<QuickNote> getNotes(String userId) {
         log.info("Buscando notas para o usuário: {}", userId);
         return repository.findAllByUserIdOrderByIsPinnedDescCreatedAtDesc(userId);
@@ -51,6 +74,7 @@ public class QuickNoteService {
 
     public QuickNote createNote(String userId, QuickNote note) {
         log.info("Criando nova nota para o usuário: {}", userId);
+        validateExternalImage(note.getImageUrl());
         note.setUserId(userId);
 
         if (note.getColor() == null || note.getColor().isBlank()) {
@@ -71,7 +95,10 @@ public class QuickNoteService {
 
             note.setTitle(updatedData.getTitle());
             note.setContent(updatedData.getContent());
-            note.setImageUrl(updatedData.getImageUrl());
+            if (!java.util.Objects.equals(note.getImageUrl(), updatedData.getImageUrl())) {
+                validateExternalImage(updatedData.getImageUrl());
+                note.setImageUrl(updatedData.getImageUrl());
+            }
             note.setColor(updatedData.getColor());
             note.setPinned(updatedData.isPinned());
 
@@ -100,6 +127,7 @@ public class QuickNoteService {
      */
     public QuickNote createNoteWithImage(String userId, QuickNote note, MultipartFile file) {
         log.info("Criando nova nota para o usuário: {}", userId);
+        validateExternalImage(note.getImageUrl());
         note.setUserId(userId);
         if (note.getColor() == null || note.getColor().isBlank())
             note.setColor("zinc");
@@ -118,7 +146,7 @@ public class QuickNoteService {
 
                 Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
 
-                note.setImageUrl(publicUrl + "/api/v1/notes/uploads/" + fileName);
+                note.setImageUrl(publicUrl + UPLOAD + fileName);
 
             } catch (Exception e) {
                 log.error("Erro ao salvar arquivo de imagem", e);

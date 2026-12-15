@@ -16,7 +16,7 @@ export function SportsPanel({
 }) {
   return (
     <section
-      className={`rounded-2xl border border-white/[0.06] bg-[#111113] overflow-hidden ${className}`}
+      className={`rounded-2xl border border-white/[0.06] bg-surface overflow-hidden ${className}`}
     >
       {title && (
         <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/[0.05]">

@@ -49,7 +49,7 @@ export function SteamLinkPrompt() {
           value={steamId}
           onChange={(e) => setSteamId(e.target.value)}
           placeholder="Steam ID (ex: 76561198...)"
-          className="flex-1 bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-white/25 transition-colors"
+          className="flex-1 bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-white/25 transition-colors"
         />
         <button
           type="submit"

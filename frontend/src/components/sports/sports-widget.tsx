@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocalDate } from "@/lib/hooks/use-clock";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -18,7 +19,7 @@ import { formatMatchTime, getLocalDateString } from "@/lib/date-utils";
 import { TeamLogo } from "./match-row";
 
 export function SportsWidget() {
-  const todayStr = useMemo(() => getLocalDateString(), []);
+  const todayStr = getLocalDateString(useLocalDate());
 
   // Fetch preferences to know if user has tracked items
   const { data: preferences } = useQuery<SportsUserPreferences>({
@@ -38,6 +39,7 @@ export function SportsWidget() {
   } = useQuery<SportMatch[]>({
     queryKey: ["sports-followed-matches", todayStr],
     queryFn: () => sportsApi.getFollowedMatches(todayStr),
+    enabled: !!hasPreferences,
     staleTime: 1000 * 60 * 2,
     refetchInterval: (query) => {
       const data = query.state.data;
@@ -70,14 +72,14 @@ export function SportsWidget() {
     .slice(0, 3);
 
   return (
-    <div className="relative bg-[#111113] border border-white/[0.06] border-t-2 border-t-emerald-500/50 hover:border-white/[0.12] rounded-2xl flex flex-col h-full overflow-hidden transition-colors">
+    <div className="relative bg-surface border border-white/[0.06] border-t-2 border-t-emerald-500/50 hover:border-white/[0.12] rounded-2xl flex flex-col h-full overflow-hidden transition-colors">
       <div className="p-5 md:p-6 flex flex-col flex-grow relative z-10">
         {/* Top Header */}
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
             <Trophy className="w-4 h-4 text-zinc-400" />
             <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-              Esportes • Favoritos
+              Meus esportes
             </span>
           </div>
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { getLocalDateString } from "@/lib/date-utils";
+import { useLocalDate } from "@/lib/hooks/use-clock";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Flame, Gamepad2, Play } from "lucide-react";
@@ -21,41 +23,45 @@ export function SteamProfileHeader({ onOpenLibrary }: SteamProfileHeaderProps) {
     retry: false,
   });
 
-  const { data: status } = useQuery({
+  const { data: status, isPending: loadingStatus, isError: statusFailed } = useQuery({
     queryKey: ["steam-status"],
     queryFn: gamingApi.getSteamStatus,
     enabled: !!profile,
     refetchInterval: 30000,
   });
 
-  const { data: library } = useQuery({
+  const { data: library, isPending: loadingLibrary } = useQuery({
     queryKey: ["steam-library"],
     queryFn: gamingApi.getSteamLibrary,
     enabled: !!profile,
   });
 
-  const { data: recommendations } = useQuery({
+  const { data: recommendations, isPending: loadingRecommendations } = useQuery({
     queryKey: ["steam-recommendations"],
     queryFn: gamingApi.getRecommendations,
     enabled: !!profile,
   });
 
-  const { data: playtimeStats } = useQuery({
+  const { data: playtimeStats, isPending: loadingStats } = useQuery({
     queryKey: ["gaming-playtime"],
     queryFn: () => statsApi.getDailyPlaytime(),
     enabled: !!profile,
   });
 
+  const today = useLocalDate();
   if (!profile) return null;
 
   const isPlaying = Boolean(status?.gameextrainfo);
-  const weeklyHours = Math.round(
-    ((Array.isArray(playtimeStats) ? playtimeStats : []).reduce(
-      (acc: number, curr: { minutesPlayed?: number }) =>
-        acc + (curr?.minutesPlayed || 0),
-      0
-    ) || 0) / 60
+  const weekStart = new Date(today);
+  weekStart.setDate(weekStart.getDate() - 6);
+  const firstDay = getLocalDateString(weekStart);
+  const lastDay = getLocalDateString(today);
+  const weeklyMinutes = (Array.isArray(playtimeStats) ? playtimeStats : []).reduce(
+    (acc: number, entry: { date?: string; minutesPlayed?: number }) =>
+      entry.date && entry.date >= firstDay && entry.date <= lastDay ? acc + (entry.minutesPlayed ?? 0) : acc, 0,
   );
+  const weeklyHours = Math.floor(weeklyMinutes / 60);
+  const remainingMinutes = weeklyMinutes % 60;
 
   const safeProfileUrl = sanitizeUrl(profile.profileUrl);
   const safeAvatarUrl = sanitizeUrl(profile.avatarUrl);
@@ -76,8 +82,8 @@ export function SteamProfileHeader({ onOpenLibrary }: SteamProfileHeaderProps) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       {/* Perfil & Atividade */}
-      <SurfacePanel className="lg:col-span-2">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5">
+      <SurfacePanel className="os-steam-profile lg:col-span-2">
+        <div className="os-steam-user">
           <div className="relative shrink-0">
             {safeAvatarUrl && !avatarError ? (
               <img
@@ -86,22 +92,22 @@ export function SteamProfileHeader({ onOpenLibrary }: SteamProfileHeaderProps) {
                 loading="lazy"
                 decoding="async"
                 onError={() => setAvatarError(true)}
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border border-white/[0.08] object-cover bg-[#09090b]"
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border border-white/[0.08] object-cover bg-canvas"
               />
             ) : (
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border border-white/[0.08] bg-[#09090b] flex items-center justify-center text-zinc-500">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border border-white/[0.08] bg-canvas flex items-center justify-center text-zinc-500">
                 <Gamepad2 className="w-7 h-7" />
               </div>
             )}
             <span
-              className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-[#111113] ${
+              className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-surface ${
                 isPlaying ? "bg-emerald-500" : "bg-zinc-600"
               }`}
               title={isPlaying ? "Jogando agora" : "Offline"}
             />
           </div>
 
-          <div className="flex-1 min-w-0 w-full">
+          <div className="os-steam-details min-w-0">
             <div className="flex items-center gap-2 mb-1">
               <h2 className="text-lg sm:text-xl font-bold text-white truncate">
                 {profile.personaName || "Jogador Steam"}
@@ -126,26 +132,26 @@ export function SteamProfileHeader({ onOpenLibrary }: SteamProfileHeaderProps) {
                   <span className="truncate">Jogando {status.gameextrainfo}</span>
                 </span>
               ) : (
-                <span className="text-xs text-zinc-500">Offline no momento</span>
+                <span className="text-xs text-zinc-500">{loadingStatus ? "Consultando Steam…" : statusFailed ? "Status indisponível" : "Fora de jogo"}</span>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              <div className="bg-[#09090b] border border-white/[0.06] rounded-xl px-3 py-1.5">
+            <div className="os-steam-counts flex flex-wrap items-center gap-2.5 text-xs">
+              <div className="bg-canvas border border-white/[0.06] rounded-xl px-3 py-1.5">
                 <span className="text-[10px] text-zinc-500 uppercase font-semibold tracking-wider block">
                   Biblioteca
                 </span>
                 <span className="text-sm font-bold text-white tabular-nums">
-                  {library?.response?.game_count || 0} jogos
+                  {loadingLibrary ? "—" : (library?.response?.game_count ?? 0) + " jogos"}
                 </span>
               </div>
 
-              <div className="bg-[#09090b] border border-white/[0.06] rounded-xl px-3 py-1.5">
+              <div className="bg-canvas border border-white/[0.06] rounded-xl px-3 py-1.5">
                 <span className="text-[10px] text-zinc-500 uppercase font-semibold tracking-wider block">
-                  Esta Semana
+                  Últimos 7 dias
                 </span>
                 <span className="text-sm font-bold text-zinc-100 tabular-nums">
-                  {weeklyHours}h jogadas
+                  {loadingStats ? "—" : weeklyHours + "h" + (remainingMinutes ? " " + remainingMinutes + "min" : "")}
                 </span>
               </div>
 
@@ -156,7 +162,7 @@ export function SteamProfileHeader({ onOpenLibrary }: SteamProfileHeaderProps) {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-zinc-100 text-zinc-950 hover:bg-white rounded-xl font-semibold transition-colors sm:ml-auto text-xs"
                 >
                   <Gamepad2 className="w-3.5 h-3.5" />
-                  <span>Explorar Biblioteca</span>
+                  <span>Biblioteca Steam</span>
                 </button>
               )}
             </div>
@@ -166,7 +172,7 @@ export function SteamProfileHeader({ onOpenLibrary }: SteamProfileHeaderProps) {
 
       {/* Sugestão de Jogo */}
       <SurfacePanel
-        title="Sugestão de Jogo"
+        title="Sugestão de jogo"
         icon={<Flame className="w-3.5 h-3.5" />}
       >
         {topRec ? (
@@ -178,10 +184,10 @@ export function SteamProfileHeader({ onOpenLibrary }: SteamProfileHeaderProps) {
                 loading="lazy"
                 decoding="async"
                 onError={() => setRecImageError(true)}
-                className="w-24 h-14 rounded-xl object-cover bg-[#09090b] border border-white/[0.06] shrink-0"
+                className="w-24 h-14 rounded-xl object-cover bg-canvas border border-white/[0.06] shrink-0"
               />
             ) : (
-              <div className="w-24 h-14 rounded-xl bg-[#09090b] border border-white/[0.06] flex items-center justify-center text-zinc-600 shrink-0">
+              <div className="w-24 h-14 rounded-xl bg-canvas border border-white/[0.06] flex items-center justify-center text-zinc-600 shrink-0">
                 <Gamepad2 className="w-5 h-5" />
               </div>
             )}
@@ -209,7 +215,7 @@ export function SteamProfileHeader({ onOpenLibrary }: SteamProfileHeaderProps) {
           </div>
         ) : (
           <p className="text-xs text-zinc-500 py-2">
-            Sincronizando sugestões da biblioteca...
+            {loadingRecommendations ? "Consultando biblioteca…" : "Nenhuma sugestão disponível no momento."}
           </p>
         )}
       </SurfacePanel>

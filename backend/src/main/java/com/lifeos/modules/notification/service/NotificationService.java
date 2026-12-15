@@ -52,6 +52,11 @@ public class NotificationService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public long unreadCount(String userId) {
+        return notificationRepository.countByUserIdAndReadFalse(userId);
+    }
+
     @Transactional
     public void markAsRead(String userId, String id) {
         Notification notification = notificationRepository.findById(id)
@@ -67,11 +72,7 @@ public class NotificationService {
 
     @Transactional
     public void markAllAsRead(String userId) {
-        List<Notification> unread = notificationRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
-                .filter(n -> !n.isRead())
-                .toList();
-        unread.forEach(n -> n.setRead(true));
-        notificationRepository.saveAll(unread);
+        notificationRepository.markUnreadAsRead(userId);
     }
 
     public SseEmitter subscribe(String userId) {

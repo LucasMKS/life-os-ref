@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocalDate } from "@/lib/hooks/use-clock";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -328,7 +329,7 @@ export function F1Dashboard() {
     }
   );
 
-  const season = new Date().getFullYear();
+  const season = useLocalDate().getFullYear();
   const maxDriverPoints = Math.max(driverStandings[0]?.points ?? 1, 1);
   const maxConstructorPoints = Math.max(
     constructorStandings[0]?.points ?? 1,
@@ -803,7 +804,7 @@ export function F1Dashboard() {
       {/* Navigation Filter Pills */}
       <nav
         aria-label="Seções de Fórmula 1"
-        className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
+        className="os-sections os-f1-sections"
       >
         <FilterPill
           accent="red"
@@ -811,7 +812,7 @@ export function F1Dashboard() {
           onClick={() => setActiveTab("overview")}
         >
           <LayoutGrid className="w-3.5 h-3.5" />
-          Visão Geral
+          Visão geral
         </FilterPill>
         <FilterPill
           accent="red"
@@ -843,36 +844,22 @@ export function F1Dashboard() {
           onClick={() => setActiveTab("results")}
         >
           <Trophy className="w-3.5 h-3.5" />
-          Resultados & Radar
+          Resultados
         </FilterPill>
       </nav>
 
       {activeTab === "overview" && (
         <div className="flex flex-col gap-5">
-          {/* Row 1: Schedule + Circuit | Drivers | Constructors */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            <div className="xl:col-span-4 flex flex-col gap-5">
-              <div className="flex-1 min-h-[280px]">
-                <F1Widget />
-              </div>
-              <CircuitPreview
-                circuitInfo={circuitInfo}
-                isLoading={isLoadingCircuit}
-              />
-            </div>
-
-            <div className="xl:col-span-4">{renderDriversPanel(true)}</div>
-
-            <div className="xl:col-span-4">{renderConstructorsPanel(true)}</div>
+          <div className="os-f1-overview">
+            <F1Widget />
+            <CircuitPreview circuitInfo={circuitInfo} isLoading={isLoadingCircuit} />
           </div>
-
-          {/* Row 2: Podium | Weather | News */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-5 items-start">
-            <div className="xl:col-span-4">{renderPodiumPanel()}</div>
-            <div className="xl:col-span-4">{renderWeatherPanel()}</div>
-            <div className="md:col-span-2 xl:col-span-4">
-              {renderNewsPanel(true)}
-            </div>
+          <div className="os-f1-panels">
+            {renderDriversPanel(true)}
+            {renderConstructorsPanel(true)}
+            {renderWeatherPanel()}
+            {renderPodiumPanel()}
+            {renderNewsPanel(true)}
           </div>
         </div>
       )}

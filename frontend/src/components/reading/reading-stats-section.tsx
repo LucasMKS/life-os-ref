@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -68,7 +68,7 @@ const TotalCard = ({
   label: string;
   value: string | number;
 }) => (
-  <div className="bg-[#09090b] border border-white/[0.06] rounded-xl p-4 flex flex-col gap-2">
+  <div className="bg-canvas border border-white/[0.06] rounded-xl p-4 flex flex-col gap-2">
     <div className="flex items-center gap-2 text-zinc-400">
       {icon}
       <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
@@ -215,8 +215,8 @@ export function ReadingStatsSection() {
             recentNotes.map((n) => (
               <Link
                 key={n.id}
-                href={`/reading/${n.bookId}`}
-                className="flex items-start gap-3 p-3 bg-[#09090b] border border-white/[0.06] hover:border-white/[0.12] hover:bg-white/[0.03] rounded-xl transition-colors group/note"
+                to={`/reading/${n.bookId}`}
+                className="flex items-start gap-3 p-3 bg-canvas border border-white/[0.06] hover:border-white/[0.12] hover:bg-white/[0.03] rounded-xl transition-colors group/note"
               >
                 <div className="w-9 h-12 bg-zinc-900 rounded-md overflow-hidden shrink-0 border border-white/[0.06]">
                   <SmartBookCover

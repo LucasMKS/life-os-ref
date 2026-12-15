@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock } from "lucide-react";
 import { sportsApi } from "@/lib/api";
@@ -81,7 +81,7 @@ export function SportsRadar({ onSelectMatch, initialVisible = 6 }: SportsRadarPr
           description="Siga times ou campeonatos para montar sua agenda dos próximos dias."
           action={
             <Link
-              href="/sports/favoritos"
+              to="/sports/favoritos"
               className="text-xs font-medium px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200 transition-colors"
             >
               Escolher favoritos

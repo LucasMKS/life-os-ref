@@ -142,7 +142,7 @@ export function BookRatingQuestionnaireModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-2xl bg-[#0e0e11] border border-white/[0.08] rounded-3xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] max-h-[92dvh] flex flex-col overflow-hidden">
+      <div className="relative w-full max-w-2xl bg-surface border border-white/[0.08] rounded-3xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-white/[0.07] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
@@ -288,7 +288,7 @@ export function BookRatingQuestionnaireModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 sm:px-6 py-4 border-t border-white/[0.08] bg-[#0e0e11] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+        <div className="px-5 sm:px-6 py-4 border-t border-white/[0.08] bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <div className="flex items-baseline gap-1 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
               <span className="text-2xl font-black text-amber-400 tabular-nums leading-none">

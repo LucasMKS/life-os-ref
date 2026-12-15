@@ -88,7 +88,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
       await onSaveTasks(updated);
     } else {
       const newTask: TripTask = {
-        id: String(Date.now()),
+        id: crypto.randomUUID(),
         title: title.trim(),
         category,
         dueDate: dueDate || undefined,
@@ -109,7 +109,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
     }
 
     const newTask: TripTask = {
-      id: String(Date.now()),
+      id: crypto.randomUUID(),
       title: suggestion.title,
       category: suggestion.category,
       completed: false,
@@ -193,7 +193,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
       </div>
 
       {/* Progress Card */}
-      <div className="rounded-xl border border-white/[0.06] bg-[#09090b] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="rounded-xl border border-white/[0.06] bg-canvas p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="text-sm font-semibold text-white flex items-center gap-2 flex-wrap">
             <span>Progresso das Pendências</span>
@@ -223,7 +223,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
       </div>
 
       {/* Quick Suggestions Box */}
-      <div className="rounded-xl border border-white/[0.06] bg-[#09090b] p-4 space-y-2.5">
+      <div className="rounded-xl border border-white/[0.06] bg-canvas p-4 space-y-2.5">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
           <Zap size={13} className="text-zinc-400" />
           <span>Sugestões Rápidas (Clique para Adicionar)</span>
@@ -254,7 +254,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
       </div>
 
       {/* Filters Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-[#09090b] border border-white/[0.06] p-3 rounded-xl">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-canvas border border-white/[0.06] p-3 rounded-xl">
         <div className="relative flex-1">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
           <input
@@ -262,7 +262,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
             placeholder="Buscar tarefa..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-[#111113] border border-white/[0.06] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
+            className="w-full bg-surface border border-white/[0.06] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
           />
         </div>
 
@@ -307,8 +307,8 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
                 key={task.id}
                 className={`group flex items-start justify-between gap-3 p-3.5 sm:p-4 rounded-xl border transition-colors ${
                   task.completed
-                    ? "bg-[#09090b] border-white/[0.04] opacity-60"
-                    : "bg-[#09090b] border-white/[0.06] hover:border-white/[0.14]"
+                    ? "bg-canvas border-white/[0.04] opacity-60"
+                    : "bg-canvas border-white/[0.06] hover:border-white/[0.14]"
                 }`}
               >
                 <div className="flex items-start gap-3 flex-1 min-w-0">
@@ -393,7 +393,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
             onClick={() => setIsModalOpen(false)}
             className="absolute inset-0 bg-black/80"
           />
-          <div className="relative w-full max-w-lg bg-[#111113] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-2xl z-10 space-y-4">
+          <div className="relative w-full max-w-lg bg-surface border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-2xl z-10 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <CheckSquare className="text-zinc-400" size={18} />
@@ -419,7 +419,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Ex: Conseguir cartão de ônibus/metrô, Comprar chip eSIM..."
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 transition-colors"
                 />
               </div>
 
@@ -431,7 +431,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as TripTaskCategory)}
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/25"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/25"
                   >
                     <option value="TRANSPORT">Transporte</option>
                     <option value="DOCUMENTS">Documentos & Vistos</option>
@@ -450,7 +450,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
                     type="date"
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
-                    className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/25"
+                    className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/25"
                   />
                 </div>
               </div>
@@ -464,7 +464,7 @@ export function TripTasksTab({ tasks, onSaveTasks }: TripTasksTabProps) {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Ex: Baixar o aplicativo oficial de transporte para recarregar o cartão..."
-                  className="w-full bg-[#09090b] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 resize-none"
+                  className="w-full bg-canvas border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/25 resize-none"
                 />
               </div>
 

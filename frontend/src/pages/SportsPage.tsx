@@ -3,7 +3,7 @@ import { SportsDashboard } from "@/components/sports/sports-dashboard";
 
 export default function SportsPage() {
   return (
-    <PageShell maxWidth="full">
+    <PageShell className="os-sports" maxWidth="full">
       <SportsDashboard />
     </PageShell>
   );

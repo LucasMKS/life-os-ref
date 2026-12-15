@@ -35,7 +35,7 @@ export function TripTransportHotelTab({ trip, onEditTrip }: TripTransportHotelTa
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
         {/* Voo & Transporte */}
-        <div className="rounded-2xl border border-white/[0.06] bg-[#09090b] p-5 flex flex-col justify-between">
+        <div className="rounded-2xl border border-white/[0.06] bg-canvas p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-white/[0.06] mb-4">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -48,11 +48,11 @@ export function TripTransportHotelTab({ trip, onEditTrip }: TripTransportHotelTa
             </div>
 
             {trip.flightInfo ? (
-              <div className="p-3.5 rounded-xl bg-[#111113] border border-white/[0.06] text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed font-sans">
+              <div className="p-3.5 rounded-xl bg-surface border border-white/[0.06] text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed font-sans">
                 {trip.flightInfo}
               </div>
             ) : (
-              <div className="text-center py-8 px-4 bg-[#111113] rounded-xl border border-dashed border-white/[0.08]">
+              <div className="text-center py-8 px-4 bg-surface rounded-xl border border-dashed border-white/[0.08]">
                 <Plane className="text-zinc-600 w-7 h-7 mx-auto mb-2" />
                 <p className="text-zinc-500 text-xs">
                   Nenhuma informação de transporte cadastrada.
@@ -74,7 +74,7 @@ export function TripTransportHotelTab({ trip, onEditTrip }: TripTransportHotelTa
         </div>
 
         {/* Hotel & Hospedagem */}
-        <div className="rounded-2xl border border-white/[0.06] bg-[#09090b] p-5 flex flex-col justify-between">
+        <div className="rounded-2xl border border-white/[0.06] bg-canvas p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-white/[0.06] mb-4">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -87,11 +87,11 @@ export function TripTransportHotelTab({ trip, onEditTrip }: TripTransportHotelTa
             </div>
 
             {trip.hotelInfo ? (
-              <div className="p-3.5 rounded-xl bg-[#111113] border border-white/[0.06] text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed font-sans">
+              <div className="p-3.5 rounded-xl bg-surface border border-white/[0.06] text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed font-sans">
                 {trip.hotelInfo}
               </div>
             ) : (
-              <div className="text-center py-8 px-4 bg-[#111113] rounded-xl border border-dashed border-white/[0.08]">
+              <div className="text-center py-8 px-4 bg-surface rounded-xl border border-dashed border-white/[0.08]">
                 <Hotel className="text-zinc-600 w-7 h-7 mx-auto mb-2" />
                 <p className="text-zinc-500 text-xs">Nenhuma hospedagem cadastrada.</p>
                 <button
@@ -113,12 +113,12 @@ export function TripTransportHotelTab({ trip, onEditTrip }: TripTransportHotelTa
 
       {/* Notas Gerais da Viagem */}
       {trip.notes && (
-        <div className="rounded-2xl border border-white/[0.06] bg-[#09090b] p-5 space-y-3">
+        <div className="rounded-2xl border border-white/[0.06] bg-canvas p-5 space-y-3">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <FileText className="text-zinc-400" size={16} />
             Anotações Gerais & Dicas da Viagem
           </h3>
-          <div className="p-3.5 rounded-xl bg-[#111113] border border-white/[0.06] text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed">
+          <div className="p-3.5 rounded-xl bg-surface border border-white/[0.06] text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed">
             {trip.notes}
           </div>
         </div>

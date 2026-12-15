@@ -1,7 +1,5 @@
 import axios from "axios";
 import Cookies from "js-cookie";
-import { toast } from "sonner";
-import { cookieUtils } from "./cookieUtils";
 import {
   TmdbMovie,
   TmdbSerie,

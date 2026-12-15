@@ -28,7 +28,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final Set<String> PUBLIC_PATH_PREFIXES = Set.of(
             "/actuator",
-            "/api/v1/notes/uploads",
             "/api/v1/notifications/telegram/webhook",
             "/api/v1/media/internal/webhook"
     );
@@ -87,10 +86,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             }
 
-            filterChain.doFilter(request, response);
-        } catch (Exception e) {
-            log.warn("JWT validation failed for path {}: {}", path, e.getMessage());
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException e) {
+            log.warn("JWT validation failed for path {}", path);
             SecurityContextHolder.clearContext();
+            UserContext.clear();
+        }
+
+        try {
             filterChain.doFilter(request, response);
         } finally {
             UserContext.clear();

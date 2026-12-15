@@ -9,7 +9,10 @@ const SAFE_URL_PROTOCOLS = new Set(["http:", "https:"]);
 export function sanitizeUrl(url?: string | null): string | null {
   if (!url || typeof url !== "string") return null;
   const trimmed = url.trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.includes("\\")) return null;
+  for (const char of trimmed) {
+    if (char < " " || char === "\u007f") return null;
+  }
 
   // Allow safe relative paths (not protocol-relative `//`)
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
@@ -86,7 +89,8 @@ function serializeSafeNode(node: Node): string {
  * and `http(s)` links with `rel="noopener noreferrer"`.
  */
 export function sanitizeNotificationHtml(raw?: string | null): string {
-  if (!raw) return "";
+  if (!raw || typeof raw !== "string") return "";
+  if (!/[<&]/.test(raw)) return raw.replace(/\n/g, "<br />");
   const withBreaks = raw.replace(/\n/g, "<br />");
 
   if (typeof window === "undefined" || typeof DOMParser === "undefined") {

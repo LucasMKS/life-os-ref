@@ -1,9 +1,10 @@
+import { useLocalDate } from "@/lib/hooks/use-clock";
 import { Flag } from "lucide-react";
 import { F1Dashboard } from "@/components/f1/f1-dashboard";
 import { PageHeader, PageShell } from "@/components/ui/page-shell";
 
 export default function F1Page() {
-  const season = new Date().getFullYear();
+  const season = useLocalDate().getFullYear();
 
   return (
     <PageShell maxWidth="7xl">

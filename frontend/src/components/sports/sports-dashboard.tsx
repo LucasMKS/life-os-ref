@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarDays,
@@ -430,7 +430,7 @@ export function SportsDashboard() {
             <RefreshCw className={`w-4 h-4 ${isFetchingDay ? "animate-spin" : ""}`} />
           </button>
           <Link
-            href="/sports/favoritos"
+            to="/sports/favoritos"
             className="h-9 px-3.5 inline-flex items-center gap-2 rounded-xl border border-white/[0.06] text-sm text-zinc-300 hover:text-white hover:bg-white/[0.05] transition-colors"
           >
             <Settings2 className="w-4 h-4" />
@@ -581,7 +581,7 @@ export function SportsDashboard() {
                 description="Adicione seus clubes para acompanhar os últimos placares aqui."
                 action={
                   <Link
-                    href="/sports/favoritos"
+                    to="/sports/favoritos"
                     className="text-xs font-medium px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200 transition-colors"
                   >
                     Escolher times
@@ -617,6 +617,7 @@ export function SportsDashboard() {
       {selectedMatch && (
         <Suspense fallback={null}>
           <MatchDetailModal
+            key={selectedMatch.id}
             match={selectedMatch}
             isOpen
             onClose={closeModal}

@@ -14,10 +14,8 @@ import {
   Tv,
 } from "lucide-react";
 import { EmptyState, FilterPill, SurfacePanel } from "@/components/ui/page-shell";
-import {
-  MediaPoster,
-  buildLmsMediaUrl,
-} from "@/components/media/media-poster";
+import { MediaPoster } from "@/components/media/media-poster";
+import { buildLmsMediaUrl } from "@/lib/media-urls";
 import { radarApi } from "@/lib/api";
 import { getDaysUntil, groupAndFilterRadarReleases } from "@/lib/date-utils";
 import type {
@@ -121,7 +119,7 @@ export function UpcomingReleasesRadar() {
                 <button
                   type="button"
                   onClick={() => scrollCarousel(-300)}
-                  className="p-1.5 rounded-lg bg-[#161619] border border-white/[0.06] hover:border-white/[0.12] text-zinc-400 hover:text-white transition-colors"
+                  className="p-1.5 rounded-lg bg-raised border border-white/[0.06] hover:border-white/[0.12] text-zinc-400 hover:text-white transition-colors"
                   title="Rolar para esquerda"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -129,7 +127,7 @@ export function UpcomingReleasesRadar() {
                 <button
                   type="button"
                   onClick={() => scrollCarousel(300)}
-                  className="p-1.5 rounded-lg bg-[#161619] border border-white/[0.06] hover:border-white/[0.12] text-zinc-400 hover:text-white transition-colors"
+                  className="p-1.5 rounded-lg bg-raised border border-white/[0.06] hover:border-white/[0.12] text-zinc-400 hover:text-white transition-colors"
                   title="Rolar para direita"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -171,7 +169,7 @@ export function UpcomingReleasesRadar() {
                       : "hover:bg-white/[0.03] border border-transparent hover:border-white/[0.08]"
                   }`}
                 >
-                  <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden border border-white/[0.06] bg-[#161619]">
+                  <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden border border-white/[0.06] bg-raised">
                     <MediaPoster
                       src={item.posterUrl}
                       alt={item.title}
@@ -179,7 +177,7 @@ export function UpcomingReleasesRadar() {
                     />
 
                     {item.type === "SERIES" && totalEps > 1 && (
-                      <div className="absolute top-2 left-2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-[#09090b]/90 text-zinc-200 border border-white/[0.1]">
+                      <div className="absolute top-2 left-2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-canvas/90 text-zinc-200 border border-white/[0.1]">
                         <CalendarDays className="w-2.5 h-2.5" />
                         <span>+{totalEps - 1} eps</span>
                       </div>
@@ -196,14 +194,14 @@ export function UpcomingReleasesRadar() {
                             "noopener,noreferrer",
                           );
                         }}
-                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-[#09090b]/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/[0.1] opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-canvas/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/[0.1] opacity-0 group-hover:opacity-100 transition-opacity z-10"
                         title="Abrir no LMS Filmes"
                       >
                         <ExternalLink className="w-3 h-3" />
                       </button>
                     )}
 
-                    <div className="hidden lg:flex absolute inset-0 bg-gradient-to-t from-[#09090b]/95 via-[#09090b]/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 items-end p-2.5 pointer-events-none">
+                    <div className="hidden lg:flex absolute inset-0 bg-gradient-to-t from-canvas/95 via-canvas/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 items-end p-2.5 pointer-events-none">
                       <p className="text-[11px] text-zinc-300 line-clamp-4 leading-snug">
                         {item.description ||
                           "Clique para ver detalhes e datas."}
@@ -216,7 +214,7 @@ export function UpcomingReleasesRadar() {
                           ? "bg-emerald-500/90 text-zinc-950 border-emerald-400"
                           : isTomorrow
                             ? "bg-zinc-200 text-zinc-950 border-white/40"
-                            : "bg-[#09090b]/90 text-zinc-200 border-white/[0.1]"
+                            : "bg-canvas/90 text-zinc-200 border-white/[0.1]"
                       }`}
                     >
                       {daysUntil}

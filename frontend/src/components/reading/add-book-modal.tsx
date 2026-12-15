@@ -1,12 +1,12 @@
 "use client";
 
+import { Dialog } from "@/components/ui/dialog";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   BookmarkPlus,
   Loader2,
-  Plus,
   Search,
   X,
 } from "lucide-react";
@@ -14,14 +14,14 @@ import { readingApi } from "@/lib/api";
 import { SmartBookCover } from "@/components/reading/smart-book-cover";
 
 interface AddBookModalProps {
-  isOpen: boolean;
+  failed: boolean;
   onClose: () => void;
   onAddBook: (book: any, initialStatus: "WANT_TO_READ" | "READING") => void;
   isAdding?: boolean;
 }
 
 export function AddBookModal({
-  isOpen,
+  failed,
   onClose,
   onAddBook,
   isAdding = false,
@@ -34,87 +34,33 @@ export function AddBookModal({
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  useEffect(() => {
-    if (isOpen) {
-      setQuery("");
-      setDebouncedQuery("");
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [isOpen, onClose]);
-
-  const { data: rawResults = [], isFetching } = useQuery<any[]>({
+  const { data: rawResults = [], isFetching, isError, refetch } = useQuery<any[]>({
     queryKey: ["reading-search-modal", debouncedQuery],
-    queryFn: () => readingApi.searchBooks(debouncedQuery),
-    enabled: isOpen && debouncedQuery.length >= 3,
+    queryFn: ({ signal }) => readingApi.searchBooks(debouncedQuery, signal),
+    enabled: debouncedQuery.length >= 3 && debouncedQuery === query.trim(),
     staleTime: 1000 * 60 * 5,
   });
 
   const results = Array.isArray(rawResults) ? rawResults : [];
 
-  if (!isOpen) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="relative w-full max-w-2xl bg-[#0e0e11] border border-white/[0.08] rounded-3xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] max-h-[90dvh] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-5 sm:px-6 py-4 border-b border-white/[0.07] flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400">
-              <Plus className="w-4.5 h-4.5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-white leading-tight">
-                Adicionar Livro
-              </h3>
-              <p className="text-xs text-zinc-400">
-                Busque por título, autor ou ISBN (BrasilAPI + Google Books)
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
-            aria-label="Fechar"
-          >
-            <X className="w-4.5 h-4.5" />
-          </button>
-        </div>
-
-        {/* Search input */}
-        <div className="px-5 sm:px-6 pt-4 pb-3 border-b border-white/[0.06] shrink-0">
+    <Dialog variant="form" title="Adicionar livro" onClose={onClose} busy={isAdding}>
+        <div className="pb-3 border-b border-white/[0.06]">
+          <p className="text-sm text-zinc-400 mb-3">Pesquise no Google Books por título, autor ou ISBN.</p>
           <div className="relative">
             <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
-              type="text"
-              autoFocus
+              type="search"
+              aria-label="Pesquisar livro"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ex: Duna, Hábitos Atômicos, 9788576573135..."
+              placeholder="Título, autor ou ISBN"
               className="w-full bg-zinc-950 border border-white/[0.08] focus:border-emerald-500/60 rounded-2xl py-2.5 pl-10 pr-10 text-sm text-white placeholder-zinc-500 focus:outline-none transition-colors"
             />
             {query && (
               <button
                 type="button"
+                aria-label="Limpar busca de livros"
                 onClick={() => setQuery("")}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200 cursor-pointer"
               >
@@ -125,8 +71,9 @@ export function AddBookModal({
         </div>
 
         {/* Results */}
-        <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4">
-          {debouncedQuery.length < 3 ? (
+        {failed && <p className="os-form-error" role="alert">Não foi possível adicionar o livro. Tente novamente.</p>}
+        <div className="os-book-results">
+          {query.trim().length < 3 ? (
             <div className="py-12 text-center space-y-1.5">
               <Search className="w-7 h-7 text-zinc-600 mx-auto" />
               <p className="text-xs font-medium text-zinc-300">
@@ -136,10 +83,15 @@ export function AddBookModal({
                 Dica: buscar pelo ISBN costuma trazer a contagem exata de páginas da edição brasileira.
               </p>
             </div>
-          ) : isFetching ? (
+          ) : isFetching || debouncedQuery !== query.trim() ? (
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-zinc-400">
               <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
               <span className="text-xs">Buscando livros...</span>
+            </div>
+          ) : isError ? (
+            <div className="py-4 text-center">
+              <p role="alert" className="mb-2 text-sm">Não foi possível consultar o catálogo.</p>
+              <button type="button" className="os-primary" onClick={() => refetch()}>Tentar novamente</button>
             </div>
           ) : results.length === 0 ? (
             <div className="py-12 text-center space-y-1">
@@ -208,7 +160,6 @@ export function AddBookModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

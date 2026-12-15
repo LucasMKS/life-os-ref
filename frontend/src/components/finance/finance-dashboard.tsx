@@ -18,7 +18,7 @@ import {
   Trash2,
   Wallet,
 } from "lucide-react";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Breakdown } from "@/components/ui/mini-charts";
 import { toast } from "sonner";
 import {
   EmptyState,
@@ -45,35 +45,6 @@ interface ChartEntry {
   name: string;
   value: number;
   color: string;
-}
-
-function CustomTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: Array<{ payload: ChartEntry }>;
-}) {
-  if (!active || !payload || payload.length === 0) return null;
-  const data = payload[0]?.payload;
-  if (!data) return null;
-
-  return (
-    <div className="bg-[#161619] border border-white/[0.08] px-3 py-2.5 rounded-xl shadow-lg flex items-center gap-2.5">
-      <span
-        className="w-2.5 h-2.5 rounded-full shrink-0"
-        style={{ backgroundColor: data.color }}
-      />
-      <div>
-        <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-          {data.name}
-        </p>
-        <p className="text-sm font-semibold text-white tabular-nums">
-          {formatCurrency(data.value)}
-        </p>
-      </div>
-    </div>
-  );
 }
 
 function getCategoryIcon(category: string) {
@@ -171,7 +142,6 @@ export function FinanceDashboard() {
       queryClient.invalidateQueries({ queryKey: ["finance-subscriptions"] });
       closeModal();
     },
-    onError: () => toast.error("Não foi possível salvar a assinatura."),
   });
 
   const editMutation = useMutation({
@@ -182,7 +152,6 @@ export function FinanceDashboard() {
       queryClient.invalidateQueries({ queryKey: ["finance-subscriptions"] });
       closeModal();
     },
-    onError: () => toast.error("Não foi possível atualizar a assinatura."),
   });
 
   const payMutation = useMutation({
@@ -292,18 +261,18 @@ export function FinanceDashboard() {
     return Array.from(grouped.values()).sort((a, b) => b.value - a.value);
   }, [filteredSubscriptions]);
 
-  const chartTotal = useMemo(
-    () => chartData.reduce((sum, item) => sum + item.value, 0),
-    [chartData],
-  );
 
   const handleOpenCreate = () => {
     setEditingSub(null);
+    addMutation.reset();
+    editMutation.reset();
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (sub: SubscriptionItem) => {
     setEditingSub(sub);
+    addMutation.reset();
+    editMutation.reset();
     setIsModalOpen(true);
   };
 
@@ -350,7 +319,7 @@ export function FinanceDashboard() {
   return (
     <div className="w-full flex flex-col gap-6">
       {/* KPI SUMMARY */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="os-summary os-finance-summary">
         <StatCard
           label="Gasto Mensal Previsto"
           value={formatCurrency(totalMonthly)}
@@ -387,8 +356,8 @@ export function FinanceDashboard() {
       </div>
 
       {/* FILTER & ACTION TOOLBAR */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="os-sections os-expense-filters">
           {availableCategories.map((cat) => (
             <FilterPill
               key={cat}
@@ -401,13 +370,13 @@ export function FinanceDashboard() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="os-expense-actions">
           {availableMonths.length > 0 && (
             <select
               aria-label="Filtrar por mês de vencimento"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="bg-[#111113] border border-white/[0.06] hover:border-white/[0.12] rounded-xl px-3 py-2 text-xs font-medium text-zinc-300 focus:outline-none focus:border-white/20 cursor-pointer"
+              className="bg-surface border border-white/[0.06] hover:border-white/[0.12] rounded-xl px-3 py-2 text-xs font-medium text-zinc-300 focus:outline-none focus:border-white/20 cursor-pointer"
             >
               <option value="Todos">Todos os meses</option>
               {availableMonths.map((month) => (
@@ -501,7 +470,7 @@ export function FinanceDashboard() {
                         <Icon className="w-4 h-4 text-zinc-300" />
                         <span
                           aria-hidden="true"
-                          className="w-2 h-2 rounded-full absolute -top-0.5 -right-0.5 border border-[#111113]"
+                          className="w-2 h-2 rounded-full absolute -top-0.5 -right-0.5 border border-surface"
                           style={{ backgroundColor: sub.color }}
                         />
                       </div>
@@ -516,7 +485,7 @@ export function FinanceDashboard() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 pl-13 sm:pl-0">
+                    <div className="os-expense-row flex flex-wrap items-center justify-between sm:justify-end gap-2 sm:gap-4">
                       <span
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border tabular-nums ${
                           urgent
@@ -602,66 +571,7 @@ export function FinanceDashboard() {
               Sem dados suficientes para exibir o gráfico.
             </div>
           ) : (
-            <div className="flex flex-col gap-5">
-              <div className="w-full h-[210px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Tooltip
-                      content={<CustomTooltip />}
-                      cursor={{ fill: "transparent" }}
-                    />
-                    <Pie
-                      data={chartData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={62}
-                      outerRadius={86}
-                      paddingAngle={4}
-                      dataKey="value"
-                      stroke="none"
-                      cornerRadius={6}
-                    >
-                      {chartData.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-
-              <div className="space-y-2">
-                {chartData.map((item) => {
-                  const pct =
-                    chartTotal > 0
-                      ? Math.round((item.value / chartTotal) * 100)
-                      : 0;
-                  return (
-                    <div
-                      key={item.name}
-                      className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/[0.02] border border-white/[0.05]"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="text-xs font-medium text-zinc-300 truncate">
-                          {item.name}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0 tabular-nums">
-                        <span className="text-[11px] text-zinc-500">
-                          {pct}%
-                        </span>
-                        <span className="text-xs font-semibold text-white">
-                          {formatCurrency(item.value)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <Breakdown data={chartData} totalLabel="Total por categoria" format={formatCurrency} />
           )}
         </SurfacePanel>
       </div>
@@ -674,6 +584,7 @@ export function FinanceDashboard() {
             isOpen={isModalOpen}
             editingSubscription={editingSub}
             isPending={addMutation.isPending || editMutation.isPending}
+            failed={addMutation.isError || editMutation.isError}
             onClose={closeModal}
             onSubmit={handleModalSubmit}
           />

@@ -1,6 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLocalDate } from "@/lib/hooks/use-clock";
+import { CollectionSearch } from "@/components/ui/collection-search";
+import { BatchedItems } from "@/components/ui/batched-items";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpDown,
@@ -12,7 +15,6 @@ import {
   Loader2,
   PauseCircle,
   Plus,
-  Search,
   Star,
   Target,
   Trash2,
@@ -21,11 +23,10 @@ import {
 } from "lucide-react";
 import { readingApi } from "@/lib/api";
 import { toast } from "sonner";
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { SmartBookCover } from "@/components/reading/smart-book-cover";
 import { ReadingStatsSection } from "@/components/reading/reading-stats-section";
-import { NextBookPickerModal } from "@/components/reading/next-book-picker-modal";
-import { AddBookModal } from "@/components/reading/add-book-modal";
+
 import {
   SurfacePanel,
   FilterPill,
@@ -49,10 +50,14 @@ interface Book {
 }
 
 type ShelfFilter = "ALL" | "READING" | "WANT_TO_READ" | "READ";
+const EMPTY_LIBRARY: Book[] = [];
+const NextBookPickerModal = lazy(() => import("./next-book-picker-modal"));
+const AddBookModal = lazy(() => import("./add-book-modal").then(m => ({ default: m.AddBookModal })));
+
 type SortOption = "recent" | "rating" | "title" | "shortest" | "longest";
 
 const ReadingSkeleton = () => (
-  <div className="bg-[#09090b] rounded-2xl border border-white/[0.06] p-4 animate-pulse flex gap-4">
+  <div className="bg-canvas rounded-2xl border border-white/[0.06] p-4 animate-pulse flex gap-4">
     <div className="w-24 aspect-[2/3] bg-white/[0.05] rounded-xl shrink-0" />
     <div className="flex-1 flex flex-col gap-3 py-1">
       <div className="h-4 w-3/4 bg-white/[0.05] rounded" />
@@ -65,7 +70,7 @@ const ReadingSkeleton = () => (
 
 export function ReadingDashboard() {
   const queryClient = useQueryClient();
-  const currentYear = new Date().getFullYear();
+  const currentYear = useLocalDate().getFullYear();
 
   const [shelfSearch, setShelfSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<ShelfFilter>("ALL");
@@ -82,7 +87,7 @@ export function ReadingDashboard() {
   const [progressInputMode, setProgressInputMode] = useState<"page" | "delta">("page");
   const [inlineValue, setInlineValue] = useState("");
 
-  const { data: rawLibrary = [], isLoading: loadingLibrary } = useQuery<Book[]>({
+  const { data: rawLibrary = EMPTY_LIBRARY, isLoading: loadingLibrary } = useQuery<Book[]>({
     queryKey: ["reading-library"],
     queryFn: readingApi.getLibrary,
     staleTime: 1000 * 60 * 5,
@@ -94,7 +99,7 @@ export function ReadingDashboard() {
     staleTime: 1000 * 60 * 10,
   });
 
-  const library = Array.isArray(rawLibrary) ? rawLibrary : [];
+  const library = Array.isArray(rawLibrary) ? rawLibrary : EMPTY_LIBRARY;
 
   const invalidateAllReading = () => {
     queryClient.invalidateQueries({ queryKey: ["reading-library"] });
@@ -124,7 +129,6 @@ export function ReadingDashboard() {
       setIsAddModalOpen(false);
       invalidateAllReading();
     },
-    onError: () => toast.error("Erro ao adicionar livro à estante."),
   });
 
   const updateProgressMutation = useMutation({
@@ -250,8 +254,8 @@ export function ReadingDashboard() {
     }
   };
 
-  const sortBooks = (list: Book[]) => {
-    const copy = [...list];
+  const sortedLibrary = useMemo(() => {
+    const copy = [...library];
     switch (sortBy) {
       case "rating":
         return copy.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
@@ -268,24 +272,26 @@ export function ReadingDashboard() {
           return dateB.localeCompare(dateA);
         });
     }
-  };
+  }, [library, sortBy]);
 
   const filteredLibrary = useMemo(() => {
     const q = shelfSearch.trim().toLowerCase();
-    const base = q
-      ? library.filter(
+    return q
+      ? sortedLibrary.filter(
           (b) =>
             (b.title ?? "").toLowerCase().includes(q) ||
             (b.author ?? "").toLowerCase().includes(q),
         )
-      : library;
-    return sortBooks(base);
-  }, [library, shelfSearch, sortBy]);
+      : sortedLibrary;
+  }, [sortedLibrary, shelfSearch]);
 
-  const currentlyReading = filteredLibrary.filter((b) => b.status === "READING");
-  const wantToRead = filteredLibrary.filter((b) => b.status === "WANT_TO_READ");
-  const read = filteredLibrary.filter((b) => b.status === "READ");
-  const allWantToRead = library.filter((b) => b.status === "WANT_TO_READ");
+  const { currentlyReading, wantToRead, read } = useMemo(() => ({
+    currentlyReading: filteredLibrary.filter(b => b.status === "READING"),
+    wantToRead: filteredLibrary.filter(b => b.status === "WANT_TO_READ"),
+    read: filteredLibrary.filter(b => b.status === "READ"),
+  }), [filteredLibrary]);
+  const allWantToRead = useMemo(() => library.filter(b => b.status === "WANT_TO_READ"), [library]);
+  const batchKey = shelfSearch + sortBy;
 
   // Meta anual
   const booksReadThisYear = useMemo(() => {
@@ -316,20 +322,13 @@ export function ReadingDashboard() {
     return (
       <div
         key={book.id}
-        className="relative rounded-2xl bg-[#0b0b0e] border border-white/[0.07] hover:border-emerald-500/30 overflow-hidden transition-all group"
+        className="os-reading-active rounded-2xl border border-white/[0.07] hover:border-emerald-500/30 transition-colors group"
       >
-        {/* Ambient blurred cover glow */}
-        {book.coverUrl && (
-          <div
-            className="absolute inset-0 bg-cover bg-center scale-125 blur-2xl opacity-[0.09] pointer-events-none"
-            style={{ backgroundImage: `url(${book.coverUrl})` }}
-          />
-        )}
-
-        <div className="relative p-4 flex flex-col sm:flex-row gap-4">
+        <div className="os-reading-now relative p-4 flex gap-4">
           {/* Full Uncropped Book Cover */}
           <Link
-            href={`/reading/${book.id}`}
+            to={`/reading/${book.id}`}
+            aria-label={`Abrir livro ${book.title}`}
             className="w-24 sm:w-28 aspect-[2/3] rounded-xl overflow-hidden bg-zinc-900 border border-white/[0.1] shadow-xl shrink-0 mx-auto sm:mx-0 block hover:scale-[1.02] transition-transform"
           >
             <SmartBookCover
@@ -340,10 +339,10 @@ export function ReadingDashboard() {
           </Link>
 
           {/* Info & Controls */}
-          <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+          <div className="os-current-details flex-1 min-w-0 flex flex-col justify-between gap-3">
             <div>
               <div className="flex items-start justify-between gap-2">
-                <Link href={`/reading/${book.id}`} className="min-w-0 flex-1 group/title">
+                <Link to={`/reading/${book.id}`} className="min-w-0 flex-1 group/title">
                   <h3 className="font-bold text-base leading-snug text-white group-hover/title:text-emerald-300 transition-colors line-clamp-2">
                     {book.title}
                   </h3>
@@ -378,7 +377,7 @@ export function ReadingDashboard() {
               </div>
 
               {/* Progress numbers + bar */}
-              <div className="mt-3 space-y-1.5">
+              <div className="os-current-progress mt-3 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-emerald-400 tabular-nums">
                     {progressPercent}%
@@ -551,16 +550,15 @@ export function ReadingDashboard() {
   };
 
   const renderWantToReadCard = (book: Book) => (
-    <Link
+    <article
       key={book.id}
-      href={`/reading/${book.id}`}
-      className="relative flex items-center gap-3.5 p-3 bg-[#09090b] border border-white/[0.06] hover:border-white/[0.14] hover:bg-white/[0.02] rounded-2xl transition-all group/fila"
+      className="os-queue-book relative flex items-center gap-3.5 p-3 bg-canvas border border-white/[0.06] hover:border-white/[0.14] hover:bg-white/[0.02] rounded-2xl transition-colors group/fila"
     >
       <button
         type="button"
         onClick={(e) => handleDelete(book.id, e)}
         aria-label={`Remover ${book.title}`}
-        className="absolute top-2.5 right-2.5 z-20 p-1.5 bg-[#111113] text-zinc-500 hover:text-red-400 hover:bg-red-500/15 rounded-lg border border-white/[0.06] opacity-100 lg:opacity-0 lg:group-hover/fila:opacity-100 transition-opacity cursor-pointer"
+        className="absolute top-2.5 right-2.5 z-20 p-1.5 bg-surface text-zinc-500 hover:text-red-400 hover:bg-red-500/15 rounded-lg border border-white/[0.06] opacity-100 lg:opacity-0 lg:group-hover/fila:opacity-100 transition-opacity cursor-pointer"
       >
         <Trash2 className="w-3.5 h-3.5" />
       </button>
@@ -575,7 +573,7 @@ export function ReadingDashboard() {
 
       <div className="flex flex-col flex-grow min-w-0 pr-6">
         <h3 className="font-semibold text-sm text-zinc-100 truncate group-hover/fila:text-white">
-          {book.title}
+          <Link to={`/reading/${book.id}`}>{book.title}</Link>
         </h3>
         <p className="text-xs text-zinc-500 truncate mb-2">
           {book.author || "Autor desconhecido"}
@@ -584,30 +582,25 @@ export function ReadingDashboard() {
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              updateStatusMutation.mutate({ bookId: book.id, status: "READING" });
-            }}
+            onClick={() => updateStatusMutation.mutate({ bookId: book.id, status: "READING" })}
+            disabled={updateStatusMutation.isPending}
+            aria-label={"Iniciar leitura de " + book.title}
             className="text-[11px] font-medium text-zinc-200 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] px-2.5 py-1 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer"
           >
             <BookOpen className="w-3 h-3 text-emerald-400" /> Iniciar
           </button>
           <button
             type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              updateStatusMutation.mutate({ bookId: book.id, status: "READ" });
-            }}
+            onClick={() => updateStatusMutation.mutate({ bookId: book.id, status: "READ" })}
+            aria-label={"Já li " + book.title}
             disabled={updateStatusMutation.isPending}
             className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/20 px-2.5 py-1 rounded-lg inline-flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <CheckCircle2 className="w-3 h-3" /> Já Li
+            <CheckCircle2 className="w-3 h-3" /> Já li
           </button>
         </div>
       </div>
-    </Link>
+    </article>
   );
 
   const renderReadCard = (book: Book) => {
@@ -616,51 +609,52 @@ export function ReadingDashboard() {
       : null;
 
     return (
-      <Link
+      <article
         key={book.id}
-        href={`/reading/${book.id}`}
-        className="group/book relative aspect-[2/3] bg-[#09090b] rounded-2xl border border-white/[0.07] hover:border-emerald-500/35 overflow-hidden transition-all block shadow-md"
+        className="os-finished-book group/book relative aspect-[2/3] bg-canvas rounded-2xl border border-white/[0.07] hover:border-emerald-500/35 overflow-hidden transition-all block shadow-md"
       >
-        <SmartBookCover
-          url={book.coverUrl}
-          title={book.title}
-          className="w-full h-full object-cover transition-transform duration-300 group-hover/book:scale-105"
-        />
+        <Link to={`/reading/${book.id}`} aria-label={"Abrir livro " + book.title} className="block h-full">
+          <SmartBookCover
+            url={book.coverUrl}
+            title={book.title}
+            className="w-full h-full object-cover transition-transform duration-300 group-hover/book:scale-105"
+          />
 
-        {/* Subtle bottom gradient with title & year */}
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-2.5 pt-10">
-          <p className="text-xs font-semibold text-white line-clamp-2 leading-tight">
-            {book.title}
-          </p>
-          <div className="flex items-center justify-between gap-1 mt-1">
-            <span className="text-[10px] text-zinc-400 truncate">
-              {book.author || ""}
-            </span>
-            {finishedYear && (
-              <span className="text-[10px] font-mono text-zinc-400 shrink-0">
-                {finishedYear}
+          {/* Subtle bottom gradient with title & year */}
+          <div className="os-book-caption absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-2.5 pt-10">
+            <p className="text-xs font-semibold text-white line-clamp-2 leading-tight">
+              {book.title}
+            </p>
+            <div className="flex items-center justify-between gap-1 mt-1">
+              <span className="text-[10px] text-zinc-400 truncate">
+                {book.author || ""}
               </span>
+              {finishedYear && (
+                <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                  {finishedYear}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Top-right rating badge */}
+          <div
+            className={`absolute top-2 right-2 px-1.5 h-5 rounded-md flex items-center justify-center border text-[10px] font-semibold ${
+              book.rating
+                ? "bg-zinc-950/85 border-amber-500/35 text-amber-300"
+                : "bg-zinc-950/80 border-white/[0.1] text-emerald-400"
+            }`}
+          >
+            {book.rating ? (
+              <span className="flex items-center gap-0.5 tabular-nums">
+                {Number(book.rating).toFixed(1)}
+                <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+              </span>
+            ) : (
+              <CheckCircle2 className="w-3 h-3" />
             )}
           </div>
-        </div>
-
-        {/* Top-right rating badge */}
-        <div
-          className={`absolute top-2 right-2 px-1.5 h-5 rounded-md flex items-center justify-center border text-[10px] font-semibold backdrop-blur-md ${
-            book.rating
-              ? "bg-zinc-950/85 border-amber-500/35 text-amber-300"
-              : "bg-zinc-950/80 border-white/[0.1] text-emerald-400"
-          }`}
-        >
-          {book.rating ? (
-            <span className="flex items-center gap-0.5 tabular-nums">
-              {Number(book.rating).toFixed(1)}
-              <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-            </span>
-          ) : (
-            <CheckCircle2 className="w-3 h-3" />
-          )}
-        </div>
+        </Link>
 
         {/* Delete button on hover */}
         <button
@@ -671,15 +665,15 @@ export function ReadingDashboard() {
         >
           <Trash2 className="w-3 h-3" />
         </button>
-      </Link>
+      </article>
     );
   };
 
   return (
-    <div className="w-full flex flex-col gap-6">
+    <div className="os-shelf w-full flex flex-col gap-6">
       {/* Top Bento Strip: Annual Reading Challenge + Quick Actions */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 rounded-2xl bg-gradient-to-br from-emerald-950/30 via-[#0e0e11] to-[#0b0b0e] border border-emerald-500/20 p-4 sm:p-5 flex flex-col justify-between gap-3">
+        <div className="os-goal lg:col-span-8 rounded-2xl border border-emerald-500/20 p-4 sm:p-5 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
@@ -768,24 +762,24 @@ export function ReadingDashboard() {
         </div>
 
         {/* Quick Actions Card */}
-        <div className="lg:col-span-4 rounded-2xl bg-[#0e0e11] border border-white/[0.07] p-4 flex flex-col justify-center gap-2.5">
+        <div className="os-shelf-actions lg:col-span-4 flex flex-col justify-center gap-2.5">
           <button
             type="button"
-            onClick={() => setIsAddModalOpen(true)}
-            className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all cursor-pointer"
+            onClick={() => { addBookMutation.reset(); setIsAddModalOpen(true); }}
+            className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            Adicionar Livro à Estante
+            Adicionar livro
           </button>
 
           <button
             type="button"
-            onClick={() => setIsPickerOpen(true)}
+            onClick={() => { updateStatusMutation.reset(); setIsPickerOpen(true); }}
             disabled={allWantToRead.length === 0}
             className="w-full py-2.5 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-zinc-100 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Dices className="w-4 h-4 text-emerald-400" />
-            Escolher Próximo Livro
+            Sortear livro
             {allWantToRead.length > 0 && (
               <span className="px-1.5 py-0.5 rounded-md bg-white/[0.08] text-[10px] font-mono text-zinc-300">
                 {allWantToRead.length}
@@ -796,32 +790,15 @@ export function ReadingDashboard() {
       </div>
 
       {/* Filter & Sort Controls for YOUR Library */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-            <input
-              type="text"
-              placeholder="Filtrar minha estante..."
-              value={shelfSearch}
-              onChange={(e) => setShelfSearch(e.target.value)}
-              className="w-full bg-[#111113] border border-white/[0.08] focus:border-white/20 rounded-xl py-2 pl-10 pr-8 text-xs sm:text-sm text-white placeholder-zinc-500 focus:outline-none transition-colors"
-            />
-            {shelfSearch && (
-              <button
-                type="button"
-                onClick={() => setShelfSearch("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
-                aria-label="Limpar filtro"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+      <div className="os-shelf-options flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="os-shelf-search flex items-center gap-2.5 flex-1 min-w-0">
+          <CollectionSearch className="w-full sm:max-w-xs" label="Filtrar minha estante"
+            clearLabel="Limpar filtro" onFilter={setShelfSearch} />
 
-          <div className="inline-flex items-center gap-1.5 bg-[#111113] border border-white/[0.08] rounded-xl px-3 py-1.5 self-start sm:self-auto">
+          <div className="inline-flex items-center gap-1.5 bg-surface border border-white/[0.08] rounded-xl px-3 py-1.5 self-start sm:self-auto">
             <ArrowUpDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
             <select
+              aria-label="Ordenar estante"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
               className="bg-transparent text-xs text-zinc-200 focus:outline-none cursor-pointer"
@@ -835,7 +812,7 @@ export function ReadingDashboard() {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="os-sections">
           <FilterPill
             accent="emerald"
             active={activeFilter === "ALL"}
@@ -888,7 +865,7 @@ export function ReadingDashboard() {
               </div>
             ) : currentlyReading.length > 0 ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {currentlyReading.map(renderReadingCard)}
+                <BatchedItems resetOn={batchKey} items={currentlyReading} label="livros" size={8}>{renderReadingCard}</BatchedItems>
               </div>
             ) : (
               <EmptyState
@@ -910,7 +887,7 @@ export function ReadingDashboard() {
                     {allWantToRead.length > 1 && (
                       <button
                         type="button"
-                        onClick={() => setIsPickerOpen(true)}
+                        onClick={() => { updateStatusMutation.reset(); setIsPickerOpen(true); }}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-[11px] font-medium text-emerald-300 transition-colors cursor-pointer"
                       >
                         <Dices className="w-3 h-3" /> Sortear
@@ -922,11 +899,11 @@ export function ReadingDashboard() {
                   </div>
                 }
               >
-                <div className="flex flex-col gap-2.5 max-h-[520px] overflow-y-auto pr-1">
+                <div className="flex flex-col gap-2.5 lg:max-h-[520px] lg:overflow-y-auto pr-1">
                   {loadingLibrary ? (
                     <ReadingSkeleton />
                   ) : wantToRead.length > 0 ? (
-                    wantToRead.map(renderWantToReadCard)
+                    <BatchedItems resetOn={batchKey} items={wantToRead} label="livros" size={16}>{renderWantToReadCard}</BatchedItems>
                   ) : (
                     <EmptyState
                       icon={<Bookmark className="w-5 h-5" />}
@@ -959,7 +936,7 @@ export function ReadingDashboard() {
                   </div>
                 ) : read.length > 0 ? (
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
-                    {read.map(renderReadCard)}
+                    <BatchedItems resetOn={batchKey} items={read} label="livros" size={16}>{renderReadCard}</BatchedItems>
                   </div>
                 ) : (
                   <EmptyState
@@ -980,7 +957,7 @@ export function ReadingDashboard() {
         >
           {currentlyReading.length > 0 ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {currentlyReading.map(renderReadingCard)}
+              <BatchedItems resetOn={batchKey} items={currentlyReading} label="livros" size={8}>{renderReadingCard}</BatchedItems>
             </div>
           ) : (
             <EmptyState
@@ -997,7 +974,7 @@ export function ReadingDashboard() {
             allWantToRead.length > 1 ? (
               <button
                 type="button"
-                onClick={() => setIsPickerOpen(true)}
+                onClick={() => { updateStatusMutation.reset(); setIsPickerOpen(true); }}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/25 text-xs font-semibold text-emerald-300 transition-colors cursor-pointer"
               >
                 <Dices className="w-3.5 h-3.5" /> Sortear próximo
@@ -1007,7 +984,7 @@ export function ReadingDashboard() {
         >
           {wantToRead.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {wantToRead.map(renderWantToReadCard)}
+              <BatchedItems resetOn={batchKey} items={wantToRead} label="livros" size={16}>{renderWantToReadCard}</BatchedItems>
             </div>
           ) : (
             <EmptyState
@@ -1023,7 +1000,7 @@ export function ReadingDashboard() {
         >
           {read.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-              {read.map(renderReadCard)}
+              <BatchedItems resetOn={batchKey} items={read} label="livros" size={16}>{renderReadCard}</BatchedItems>
             </div>
           ) : (
             <EmptyState
@@ -1037,24 +1014,28 @@ export function ReadingDashboard() {
       <ReadingStatsSection />
 
       {/* Modals */}
-      <NextBookPickerModal
-        isOpen={isPickerOpen}
-        onClose={() => setIsPickerOpen(false)}
-        wantToReadBooks={allWantToRead}
-        isStarting={updateStatusMutation.isPending}
-        onStartReading={(book) =>
-          updateStatusMutation.mutate({ bookId: book.id, status: "READING" })
-        }
-      />
+      {isPickerOpen && (
+        <Suspense fallback={<span role="status" className="sr-only">Abrindo sorteio…</span>}>
+          <NextBookPickerModal
+            onClose={() => setIsPickerOpen(false)}
+            wantToReadBooks={allWantToRead}
+            isStarting={updateStatusMutation.isPending}
+            failed={updateStatusMutation.isError}
+            onStartReading={book => updateStatusMutation.mutate({ bookId: book.id, status: "READING" })}
+          />
+        </Suspense>
+      )}
 
-      <AddBookModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        isAdding={addBookMutation.isPending}
-        onAddBook={(book, initialStatus) =>
-          addBookMutation.mutate({ book, initialStatus })
-        }
-      />
+      {isAddModalOpen && (
+        <Suspense fallback={<span role="status" className="sr-only">Abrindo busca de livros…</span>}>
+          <AddBookModal
+            onClose={() => setIsAddModalOpen(false)}
+            isAdding={addBookMutation.isPending}
+            failed={addBookMutation.isError}
+            onAddBook={(book, initialStatus) => addBookMutation.mutate({ book, initialStatus })}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

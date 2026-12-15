@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   X,
@@ -10,15 +10,11 @@ import {
   Bell,
   Check,
   Loader2,
-  Sparkles,
   Shield,
-  Layers,
-  Heart,
   Globe,
   Trash2,
   Compass,
   ArrowRight,
-  Filter,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { sportsApi } from "@/lib/api";
@@ -30,7 +26,6 @@ import {
   TrackTeamPayload,
   TrackLeaguePayload,
   TrackedTeam,
-  TrackedLeague,
 } from "@/lib/types";
 import { toast } from "sonner";
 
@@ -153,15 +148,11 @@ function SafeImage({
   fallbackText?: string;
   fallbackBg?: string;
 }) {
-  const [hasError, setHasError] = useState(false);
-
-  useEffect(() => {
-    setHasError(false);
-  }, [src]);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   const safeSrc = sanitizeUrl(src);
 
-  if (!safeSrc || hasError) {
+  if (!safeSrc || safeSrc === failedSrc) {
     const initials = fallbackText || (alt ? alt.substring(0, 2).toUpperCase() : "?");
     return (
       <div
@@ -181,7 +172,7 @@ function SafeImage({
       className={className}
       loading="lazy"
       decoding="async"
-      onError={() => setHasError(true)}
+      onError={() => setFailedSrc(safeSrc)}
     />
   );
 }
@@ -297,7 +288,6 @@ export function SportsFavoritesModal({ isOpen, onClose }: SportsFavoritesModalPr
   });
 
   // Global search across all sports/leagues via backend catalog
-  const isGlobalSearchActive = activeCategory === "GLOBAL_SEARCH" || (searchQuery.trim().length >= 2 && activeCategory !== "FAVORITES");
   const { data: globalSearchResults = [], isLoading: isLoadingGlobalSearch } = useQuery<SportTeam[]>({
     queryKey: ["sports-global-search", debouncedGlobalQuery],
     queryFn: () => sportsApi.searchTeams(debouncedGlobalQuery),
@@ -482,7 +472,7 @@ export function SportsFavoritesModal({ isOpen, onClose }: SportsFavoritesModalPr
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.96, y: 15 }}
           transition={{ duration: 0.22, ease: "easeOut" }}
-          className="relative w-full max-w-4xl max-h-[92vh] bg-[#0c0c0e] border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col z-10"
+          className="relative w-full max-w-4xl max-h-[92vh] bg-canvas border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col z-10"
         >
           {/* Top Modal Header */}
           <div className="px-5 py-4 md:px-6 md:py-5 border-b border-white/10 flex items-center justify-between bg-zinc-950/80 backdrop-blur">
@@ -514,7 +504,7 @@ export function SportsFavoritesModal({ isOpen, onClose }: SportsFavoritesModalPr
           </div>
 
           {/* Primary Navigation: Sport Category & Favorites View Tabs */}
-          <div className="px-5 pt-3.5 pb-2.5 border-b border-white/5 bg-[#101014]/90 flex items-center justify-between gap-2 overflow-x-auto scrollbar-none">
+          <div className="px-5 pt-3.5 pb-2.5 border-b border-white/5 bg-canvas/90 flex items-center justify-between gap-2 overflow-x-auto scrollbar-none">
             <div className="flex items-center gap-1.5 md:gap-2">
               {/* Futebol */}
               <button
@@ -594,7 +584,7 @@ export function SportsFavoritesModal({ isOpen, onClose }: SportsFavoritesModalPr
 
           {/* Sub-Navigation: League Selector Pills (Only for SOCCER, BASKETBALL, FOOTBALL) */}
           {activeCategory !== "FAVORITES" && activeCategory !== "GLOBAL_SEARCH" && (
-            <div className="px-5 py-2.5 border-b border-white/5 bg-[#141418]/60 overflow-x-auto scrollbar-none flex items-center gap-2">
+            <div className="px-5 py-2.5 border-b border-white/5 bg-raised/60 overflow-x-auto scrollbar-none flex items-center gap-2">
               {currentCategoryLeagues.map((league) => {
                 const active = league.slug === currentLeague.slug;
                 const trackedCount = getTrackedTeamsCountInLeague(league.slug);
@@ -702,7 +692,7 @@ export function SportsFavoritesModal({ isOpen, onClose }: SportsFavoritesModalPr
                         return (
                           <div
                             key={trackedLeague.league}
-                            className="p-3.5 rounded-2xl bg-[#141418] border border-amber-500/30 flex items-center justify-between gap-3 group hover:border-amber-500/50 transition-all shadow-[0_0_15px_rgba(245,158,11,0.04)]"
+                            className="p-3.5 rounded-2xl bg-raised border border-amber-500/30 flex items-center justify-between gap-3 group hover:border-amber-500/50 transition-all shadow-[0_0_15px_rgba(245,158,11,0.04)]"
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <SafeImage
@@ -771,7 +761,7 @@ export function SportsFavoritesModal({ isOpen, onClose }: SportsFavoritesModalPr
                         return (
                           <div
                             key={team.teamId}
-                            className="p-3 rounded-2xl bg-[#141418] border border-amber-500/30 flex items-center justify-between gap-2.5 group hover:border-amber-500/50 transition-all shadow-[0_0_15px_rgba(245,158,11,0.05)]"
+                            className="p-3 rounded-2xl bg-raised border border-amber-500/30 flex items-center justify-between gap-2.5 group hover:border-amber-500/50 transition-all shadow-[0_0_15px_rgba(245,158,11,0.05)]"
                           >
                             <div className="flex items-center gap-3 min-w-0 pr-1">
                               <SafeImage
@@ -828,7 +818,7 @@ export function SportsFavoritesModal({ isOpen, onClose }: SportsFavoritesModalPr
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Buscar qualquer time em todas as ligas (ex: Flamengo, Lakers, Chiefs, Real Madrid)..."
-                      className="w-full bg-[#141418] border border-amber-500/30 rounded-2xl pl-10 pr-10 py-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/40 transition-all"
+                      className="w-full bg-raised border border-amber-500/30 rounded-2xl pl-10 pr-10 py-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/40 transition-all"
                     />
                     {searchQuery && (
                       <button
@@ -891,7 +881,7 @@ export function SportsFavoritesModal({ isOpen, onClose }: SportsFavoritesModalPr
                             className={`flex items-center justify-between p-3 rounded-2xl border transition-all duration-200 group ${
                               isTracked
                                 ? "bg-amber-500/10 border-amber-500/40 shadow-[0_0_15px_rgba(245,158,11,0.06)]"
-                                : "bg-[#141418] hover:bg-[#18181d] border-white/5 hover:border-white/15"
+                                : "bg-raised hover:bg-raised border-white/5 hover:border-white/15"
                             }`}
                           >
                             <div className="flex items-center gap-3 min-w-0 pr-2">
@@ -1014,7 +1004,7 @@ export function SportsFavoritesModal({ isOpen, onClose }: SportsFavoritesModalPr
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={`Buscar times em ${currentLeague.name}...`}
-                    className="w-full bg-[#141418] border border-white/10 rounded-xl pl-10 pr-10 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/30 transition-all"
+                    className="w-full bg-raised border border-white/10 rounded-xl pl-10 pr-10 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/30 transition-all"
                   />
                   {searchQuery && (
                     <button
@@ -1067,7 +1057,7 @@ export function SportsFavoritesModal({ isOpen, onClose }: SportsFavoritesModalPr
                           className={`flex items-center justify-between p-3 rounded-2xl border transition-all duration-200 group ${
                             isTracked
                               ? "bg-amber-500/10 border-amber-500/30 shadow-[0_0_15px_rgba(245,158,11,0.05)]"
-                              : "bg-[#141418]/80 hover:bg-[#18181c] border-white/5 hover:border-white/15"
+                              : "bg-raised/80 hover:bg-raised border-white/5 hover:border-white/15"
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0 pr-2">

@@ -31,13 +31,16 @@ export const api = axios.create({
 
 export const authApi = axios.create({
   baseURL: AUTH_API_URL,
+  timeout: 15_000,
 });
 
 export const ratingApi = axios.create({
   baseURL: RATING_API_URL,
+  timeout: 15_000,
 });
 
 const requestInterceptor = (config: any) => {
+  if (config.method === "get" && !config.timeout) config.timeout = 15_000;
   let { token, userId } = useAuthStore.getState();
 
   if (!token && typeof window !== "undefined") {
@@ -71,7 +74,12 @@ api.interceptors.request.use(requestInterceptor);
 ratingApi.interceptors.request.use(externalRatingInterceptor);
 
 const responseErrorInterceptor = (error: any) => {
-  if (error.response?.status === 401 || error.response?.status === 403) {
+  // An old request or a failure in the external rating service should not
+  // close the current user's session.
+  const sent = error.config?.headers?.Authorization;
+  const token = useAuthStore.getState().token;
+  if (error.response?.status === 401 && token && sent === "Bearer " + token &&
+      token === Cookies.get("auth_token") && error.config?.baseURL === api.defaults.baseURL) {
     useAuthStore.getState().logout();
 
     if (
@@ -159,9 +167,10 @@ export const readingApi = {
     const response = await api.get("/reading/library");
     return response.data;
   },
-  searchBooks: async (query: string) => {
+  searchBooks: async (query: string, signal?: AbortSignal) => {
     const response = await api.get(
       `/reading/search?query=${encodeURIComponent(query)}`,
+      { signal },
     );
     return response.data;
   },
@@ -297,6 +306,12 @@ export const readingApi = {
 };
 
 export const notesApi = {
+  attachment: async (id: string, signal: AbortSignal) => {
+    const response = await api.get<Blob>('/notes/' + encodeURIComponent(id) + '/attachment', {
+      responseType: 'blob', signal,
+    });
+    return response.data;
+  },
   getNotes: async () => {
     const response = await api.get("/notes");
     return response.data;
@@ -353,6 +368,10 @@ export const financeApi = {
 // SERVIÇOS DE NOTIFICAÇÃO
 // ==========================================
 export const notificationApi = {
+  unreadCount: async (): Promise<number> => {
+    const { data } = await api.get<number>("/notifications/unread-count");
+    return Number.isSafeInteger(data) && data > 0 ? data : 0;
+  },
   getAll: async (): Promise<AppNotification[]> => {
     const response = await api.get("/notifications");
     return response.data;
@@ -797,14 +816,12 @@ export const travelApi = {
   updatePlaces: async (id: number, placesJson: string) => {
     const response = await api.patch(`/travel/trips/${id}/places`, {
       placesJson,
-      places_json: placesJson,
     });
     return response.data;
   },
   updateShopping: async (id: number, shoppingJson: string) => {
     const response = await api.patch(`/travel/trips/${id}/shopping`, {
       shoppingJson,
-      shopping_json: shoppingJson,
     });
     return response.data;
   },

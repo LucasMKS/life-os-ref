@@ -12,7 +12,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { notificationApi } from "@/lib/api";
 import { useAuthStore } from "@/lib/authStore";
 import { AppNotification } from "@/lib/types";
@@ -142,7 +142,7 @@ export function NotificationPanel({ isOpen, onClose }: NotificationPanelProps) {
             exit={{ x: "100%" }}
             transition={{ type: "spring", damping: 28, stiffness: 260 }}
             aria-label="Painel de notificações"
-            className="fixed top-0 right-0 h-full w-full sm:w-[400px] bg-[#09090b] border-l border-white/[0.08] z-[160] flex flex-col"
+            className="fixed top-0 right-0 h-full w-full sm:w-[400px] bg-canvas border-l border-white/[0.08] z-[160] flex flex-col"
           >
             {/* Header */}
             <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3">
@@ -191,7 +191,7 @@ export function NotificationPanel({ isOpen, onClose }: NotificationPanelProps) {
                   return (
                     <div
                       key={notif.id}
-                      className={`relative p-3.5 rounded-2xl border bg-[#111113] transition-colors ${
+                      className={`relative p-3.5 rounded-2xl border bg-surface transition-colors ${
                         notif.isRead
                           ? "border-white/[0.04] opacity-60 hover:opacity-85"
                           : "border-white/[0.1] hover:border-white/[0.16]"
@@ -229,7 +229,7 @@ export function NotificationPanel({ isOpen, onClose }: NotificationPanelProps) {
                 })
               ) : (
                 <div className="h-full flex flex-col items-center justify-center text-center px-8">
-                  <div className="w-12 h-12 bg-[#111113] border border-white/[0.06] rounded-2xl flex items-center justify-center mb-3">
+                  <div className="w-12 h-12 bg-surface border border-white/[0.06] rounded-2xl flex items-center justify-center mb-3">
                     <BellRing className="text-zinc-500" size={22} />
                   </div>
                   <h3 className="text-sm font-semibold text-white mb-1">Tudo limpo por aqui</h3>
@@ -241,12 +241,12 @@ export function NotificationPanel({ isOpen, onClose }: NotificationPanelProps) {
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3.5 border-t border-white/[0.06] bg-[#0c0c0e] flex items-center justify-between">
+            <div className="px-5 py-3.5 border-t border-white/[0.06] bg-canvas flex items-center justify-between">
               <p className="text-[10px] text-zinc-500 font-semibold uppercase tracking-widest">
                 Últimas 10
               </p>
               <Link
-                href="/notifications"
+                to="/notifications"
                 onClick={onClose}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-200 hover:text-white transition-colors"
               >

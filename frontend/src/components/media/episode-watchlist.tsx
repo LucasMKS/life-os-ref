@@ -1,37 +1,39 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BatchedItems } from "@/components/ui/batched-items";
+import { Dialog } from "@/components/ui/dialog";
+import { useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Clock,
   Loader2,
   RotateCcw,
-  Search,
   Sparkles,
   Tv,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, FilterPill, SurfacePanel } from "@/components/ui/page-shell";
-import { LMS_BASE_URL, MediaPoster, buildLmsMediaUrl } from "@/components/media/media-poster";
+import { MediaPoster } from "@/components/media/media-poster";
+import { LMS_BASE_URL, buildLmsMediaUrl } from "@/lib/media-urls";
 import { SerieRatingModal } from "@/components/media/serie-rating-modal";
 import { radarApi } from "@/lib/api";
-import { useAuthStore } from "@/lib/authStore";
+import { CollectionSearch } from "@/components/ui/collection-search";
+import type { useEpisodeQueue } from "./use-episode-queue";
 import { SerieWatchStatusDTO } from "@/lib/types";
 
 type WatchlistTab = "to-watch" | "watch-later" | "up-to-date" | "upcoming";
 
-export function EpisodeWatchlist() {
+export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisodeQueue> }) {
   const queryClient = useQueryClient();
-  const userId = useAuthStore((state) => state.userId);
+  const { queryKey, todayStr, upcomingShows, watchLaterShows, toWatchShows, upToDateShows,
+    isLoading, unavailable, refetch } = queue;
   const [activeTab, setActiveTab] = useState<WatchlistTab>("to-watch");
   const [expandedShowId, setExpandedShowId] = useState<string | null>(null);
-  const [expandDirection, setExpandDirection] = useState<"up" | "down">("down");
   const [searchQuery, setSearchQuery] = useState("");
   const [ratingModalTarget, setRatingModalTarget] = useState<{
     show: SerieWatchStatusDTO;
@@ -41,47 +43,9 @@ export function EpisodeWatchlist() {
     chainToSerieAfter?: boolean;
   } | null>(null);
 
-  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
-
-  useEffect(() => {
-    if (!expandedShowId) return;
-
-    const handleOutsideClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!target?.closest(".card-container")) {
-        setExpandedShowId(null);
-      }
-    };
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [expandedShowId]);
-
   const handleTabChange = (tab: WatchlistTab) => {
     setActiveTab(tab);
     setExpandedShowId(null);
-  };
-
-  const queryKey = ["media-episodes-to-watch", userId];
-
-  const { data: rawShows = [], isLoading } = useQuery<SerieWatchStatusDTO[]>({
-    queryKey,
-    queryFn: radarApi.getEpisodesToWatch,
-    staleTime: 0,
-  });
-
-  const shows = Array.isArray(rawShows) ? rawShows : [];
-
-  const toggleExpand = (tmdbId: string) => {
-    if (expandedShowId !== tmdbId) {
-      const cardEl = cardRefs.current[tmdbId];
-      if (cardEl) {
-        const rect = cardEl.getBoundingClientRect();
-        const spaceBelow = window.innerHeight - rect.bottom;
-        const spaceAbove = rect.top;
-        setExpandDirection(spaceBelow < 350 && spaceAbove > spaceBelow ? "up" : "down");
-      }
-    }
-    setExpandedShowId((prev) => (prev === tmdbId ? null : tmdbId));
   };
 
   const checkAndPromptCompletionRating = (
@@ -158,6 +122,7 @@ export function EpisodeWatchlist() {
 
     // Caso 2: Terminou uma temporada completa (sem episódios futuros nela)
     if (finishedSeasonCompletely) {
+      if (isMultiSeason || caughtUpAllAired) setExpandedShowId(null);
       // 2a. Série com múltiplas temporadas
       if (isMultiSeason) {
         const isLastLaunchedSeason = caughtUpAllAired && seasonNumber >= maxSeasonNumber;
@@ -519,41 +484,6 @@ export function EpisodeWatchlist() {
     },
   });
 
-  const getLocalTodayStr = () => {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, "0");
-    const day = String(now.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  };
-
-  const isShowUnreleased = (s: SerieWatchStatusDTO) => {
-    // Se já há episódios lançados (airDate <= hoje em SP), a série já estreou,
-    // mesmo que o TMDB ainda não tenha atualizado o status de "In Production"/"Planned".
-    if ((s.totalAiredEpisodes ?? 0) > 0) {
-      return false;
-    }
-
-    const todayStr = getLocalTodayStr();
-    const isFutureFirstAir = Boolean(s.firstAirDate && s.firstAirDate > todayStr);
-    const inProd = s.status === "In Production" || s.status === "Planned";
-    return (
-      isFutureFirstAir ||
-      inProd ||
-      !s.firstAirDate ||
-      s.firstAirDate > todayStr
-    );
-  };
-
-  const upcomingShows = shows.filter((s) => isShowUnreleased(s));
-  const watchLaterShows = shows.filter((s) => s.watchLater && !isShowUnreleased(s));
-  const toWatchShows = shows.filter(
-    (s) => !s.watchLater && !isShowUnreleased(s) && s.unwatchedCount > 0,
-  );
-  const upToDateShows = shows.filter(
-    (s) => !s.watchLater && !isShowUnreleased(s) && s.unwatchedCount === 0,
-  );
-
   const currentShowsRaw =
     activeTab === "to-watch"
       ? toWatchShows
@@ -563,10 +493,8 @@ export function EpisodeWatchlist() {
           ? upcomingShows
           : watchLaterShows;
 
-  const sortShows = (showsList: SerieWatchStatusDTO[]) => {
-    const todayStr = getLocalTodayStr();
-
-    return [...showsList].sort((a, b) => {
+  const sortedShows = useMemo(() => {
+    return [...currentShowsRaw].sort((a, b) => {
       const hasFutureA = Boolean(a.nextAirDate && a.nextAirDate >= todayStr);
       const hasFutureB = Boolean(b.nextAirDate && b.nextAirDate >= todayStr);
 
@@ -586,12 +514,12 @@ export function EpisodeWatchlist() {
 
       return (a.title ?? "").localeCompare(b.title ?? "", "pt-BR");
     });
-  };
+  }, [currentShowsRaw, todayStr]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const currentShows = sortShows(currentShowsRaw).filter((show) =>
-    (show.title ?? "").toLowerCase().includes(normalizedQuery),
-  );
+  const currentShows = useMemo(() => normalizedQuery
+    ? sortedShows.filter(show => show.title?.toLowerCase().includes(normalizedQuery))
+    : sortedShows, [sortedShows, normalizedQuery]);
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr || dateStr === "null") return "Sem data";
@@ -617,10 +545,15 @@ export function EpisodeWatchlist() {
   return (
     <SurfacePanel
       accent="purple"
-      title="Continuar Assistindo"
+      title="Continuar assistindo"
       icon={<Tv className="w-4 h-4 text-purple-400" />}
       action={
-        <div className="flex flex-wrap items-center gap-1.5">
+        <>
+        <select className="os-episode-select" value={activeTab} aria-label="Filtrar séries"
+          onChange={event => handleTabChange(event.target.value as WatchlistTab)}>
+          {tabItems.map(tab => <option key={tab.id} value={tab.id}>{tab.label} ({tab.count})</option>)}
+        </select>
+        <div className="os-sections os-episode-tabs">
           {tabItems.map((tab) => (
             <FilterPill
               key={tab.id}
@@ -643,31 +576,11 @@ export function EpisodeWatchlist() {
             </FilterPill>
           ))}
         </div>
+        </>
       }
     >
-      {/* Search Bar */}
-      <div className="mb-5 max-w-md">
-        <div className="relative">
-          <input
-            type="text"
-            placeholder="Pesquisar série..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#161619] border border-white/[0.06] hover:border-white/[0.12] rounded-xl py-2 pl-9 pr-8 text-xs md:text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white/20 transition-colors"
-          />
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors"
-              aria-label="Limpar busca"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
+      <CollectionSearch className="os-episode-search mb-5 max-w-md" label="Pesquisar série"
+        clearLabel="Limpar busca" onFilter={setSearchQuery} />
 
       {isLoading ? (
         <div className="flex flex-col gap-3 py-12 items-center justify-center">
@@ -676,6 +589,12 @@ export function EpisodeWatchlist() {
             Carregando episódios...
           </span>
         </div>
+      ) : unavailable ? (
+        <EmptyState icon={<Tv size={18} />} title="Não foi possível carregar as séries"
+          action={<button type="button" className="os-primary" onClick={() => refetch()}>Tentar novamente</button>} />
+      ) : normalizedQuery && currentShows.length === 0 ? (
+        <EmptyState icon={<Tv size={18} />} title="Nenhuma série encontrada"
+          description="Tente outro título ou confira as outras listas." />
       ) : currentShows.length === 0 ? (
         <EmptyState
           icon={<CheckCircle2 className="w-5 h-5" />}
@@ -699,14 +618,14 @@ export function EpisodeWatchlist() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
-          {currentShows.map((show) => {
+        <div className="os-episode-list">
+          <BatchedItems resetOn={activeTab + normalizedQuery} items={currentShows} size={12} label="séries">
+          {(show) => {
             const isExpanded = expandedShowId === show.tmdbId;
             const nextEp = show.nextToWatch;
-            const isUnreleased = isShowUnreleased(show);
+            const isUnreleased = activeTab === "upcoming";
             const showUrl = buildLmsMediaUrl("SERIES", show.tmdbId);
             const episodes = Array.isArray(show.episodes) ? show.episodes : [];
-            const todayStr = getLocalTodayStr();
 
             const watchedCount = Math.max(
               0,
@@ -723,12 +642,7 @@ export function EpisodeWatchlist() {
             return (
               <div
                 key={show.tmdbId}
-                ref={(el) => {
-                  cardRefs.current[show.tmdbId] = el;
-                }}
-                className={`bg-[#161619] border border-white/[0.06] hover:border-white/[0.12] rounded-2xl p-4 transition-colors relative card-container ${
-                  isExpanded ? "z-40" : "z-10"
-                }`}
+                className="os-episode-card card-container bg-raised border border-white/[0.06] rounded-2xl"
               >
                 <div className="flex gap-3.5">
                   {/* Poster */}
@@ -736,9 +650,10 @@ export function EpisodeWatchlist() {
                     {showUrl ? (
                       <a
                         href={showUrl}
+                        aria-label={"Abrir " + show.title + " no LMS Filmes"}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="w-full h-[108px] md:h-[120px] rounded-xl overflow-hidden border border-white/[0.06] bg-[#111113] block hover:opacity-90 transition-opacity"
+                        className="w-full h-[108px] md:h-[120px] rounded-xl overflow-hidden border border-white/[0.06] bg-surface block hover:opacity-90 transition-opacity"
                       >
                         <MediaPoster
                           src={show.posterUrl}
@@ -748,7 +663,7 @@ export function EpisodeWatchlist() {
                         />
                       </a>
                     ) : (
-                      <div className="w-full h-[108px] md:h-[120px] rounded-xl overflow-hidden border border-white/[0.06] bg-[#111113]">
+                      <div className="w-full h-[108px] md:h-[120px] rounded-xl overflow-hidden border border-white/[0.06] bg-surface">
                         <MediaPoster
                           src={show.posterUrl}
                           alt={show.title}
@@ -789,8 +704,8 @@ export function EpisodeWatchlist() {
                   </div>
 
                   {/* Info & Actions */}
-                  <div className="flex-1 min-w-0 flex flex-col justify-between">
-                    <div className="flex items-start justify-between gap-2">
+                  <div className="os-episode-content flex-1 min-w-0 flex flex-col justify-between">
+                    <div className="os-episode-title flex items-start justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
                         {show.status && (
                           <span
@@ -903,12 +818,12 @@ export function EpisodeWatchlist() {
                     {/* Next Episode + Bottom Actions */}
                     <div className="flex flex-col gap-2 mt-auto">
                       {isUnreleased ? (
-                        <div className="bg-[#111113] border border-white/[0.06] rounded-xl p-2.5 flex items-center gap-2 text-xs text-zinc-300">
+                        <div className="bg-surface border border-white/[0.06] rounded-xl p-2.5 flex items-center gap-2 text-xs text-zinc-300">
                           <Sparkles className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                           <span>Série ainda não lançada. Estreia em breve!</span>
                         </div>
                       ) : nextEp ? (
-                        <div className="bg-[#111113] rounded-xl p-2.5 border border-white/[0.06] flex gap-2.5 min-w-0 items-center justify-between">
+                        <div className="os-next-episode bg-surface rounded-xl p-2.5 border border-white/[0.06] flex gap-2.5 min-w-0 items-center justify-between">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span className="text-[11px] text-sky-400 font-mono font-semibold shrink-0">
@@ -1076,20 +991,12 @@ export function EpisodeWatchlist() {
                         {!isUnreleased && show.totalAiredEpisodes > 0 && (
                           <button
                             type="button"
-                            onClick={() => toggleExpand(show.tmdbId)}
-                            className="text-[11px] text-zinc-300 hover:text-white font-medium flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                            aria-haspopup="dialog"
+                            aria-label={"Ver episódios de " + show.title}
+                            onClick={() => setExpandedShowId(show.tmdbId)}
+                            className="text-xs text-zinc-300 hover:text-white font-medium flex items-center gap-1"
                           >
-                            {isExpanded ? (
-                              <>
-                                <span>Ocultar</span>
-                                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                              </>
-                            ) : (
-                              <>
-                                <span>Ver todos</span>
-                                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                              </>
-                            )}
+                            Episódios <ChevronDown size={14} />
                           </button>
                         )}
                       </div>
@@ -1098,30 +1005,11 @@ export function EpisodeWatchlist() {
                 </div>
 
                 {/* Expanded Episodes List */}
-                {isExpanded && (
-                  <div
-                    className={`absolute left-0 right-0 z-30 bg-[#111113] border border-white/[0.1] rounded-2xl p-4 shadow-2xl overflow-hidden ${
-                      expandDirection === "up"
-                        ? "bottom-[calc(100%+8px)]"
-                        : "top-[calc(100%+8px)]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                        Histórico de Episódios
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedShowId(null)}
-                        className="text-zinc-500 hover:text-white transition-colors"
-                        aria-label="Fechar lista"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="flex flex-col gap-2 max-h-[300px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
-                      {episodes.map((ep) => {
+                {isExpanded && !ratingModalTarget && (
+                  <Dialog variant="sheet" title={"Episódios · " + show.title} onClose={() => setExpandedShowId(null)}>
+                    <div className="os-episode-log flex flex-col gap-2">
+                      <BatchedItems items={episodes} label="episódios">
+                      {(ep) => {
                         const epId = `${show.tmdbId}-${ep.seasonNumber}-${ep.episodeNumber}`;
                         const isPending =
                           (watchMutation.isPending &&
@@ -1141,7 +1029,7 @@ export function EpisodeWatchlist() {
                             className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border transition-colors ${
                               ep.watched
                                 ? "bg-emerald-500/[0.04] border-emerald-500/15 opacity-75"
-                                : "bg-[#161619] border-white/[0.06]"
+                                : "bg-raised border-white/[0.06]"
                             }`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
@@ -1219,18 +1107,21 @@ export function EpisodeWatchlist() {
                             ) : null}
                           </div>
                         );
-                      })}
+                      }}
+                      </BatchedItems>
                     </div>
-                  </div>
+                  </Dialog>
                 )}
               </div>
             );
-          })}
+          }}
+          </BatchedItems>
         </div>
       )}
 
       {ratingModalTarget && (
         <SerieRatingModal
+          key={[ratingModalTarget.show.tmdbId, ratingModalTarget.mode, ratingModalTarget.seasonNumber].join("-")}
           isOpen={!!ratingModalTarget}
           onClose={() => setRatingModalTarget(null)}
           mode={ratingModalTarget.mode}

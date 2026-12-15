@@ -1,12 +1,14 @@
 "use client";
 
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
   CheckCheck,
   BellRing,
   Clock,
+  ChevronDown,
   Loader2,
   Sliders,
   AlarmClock,
@@ -20,7 +22,8 @@ import {
   FilterPill,
   EmptyState,
 } from "@/components/ui/page-shell";
-import { NotificationCategoryIcon, getCategoryLabel } from "./category-icon";
+import { NotificationCategoryIcon } from "./category-icon";
+import { getCategoryLabel } from "./categories";
 import { toast } from "sonner";
 
 const CustomNotificationsView = lazy(() =>
@@ -61,14 +64,15 @@ const FILTERS: { label: string; value: FilterType }[] = [
   { label: "Personalizadas", value: "CUSTOM" },
 ];
 
+const batchSize = 24;
+const timeFormatter = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
+  weekday: "long", day: "2-digit", month: "long", year: "numeric",
+});
+
 function formatTime(isoDate?: string): string {
-  if (!isoDate) return "--:--";
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) return "--:--";
-  return parsed.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const parsed = isoDate ? Date.parse(isoDate) : NaN;
+  return Number.isFinite(parsed) ? timeFormatter.format(parsed) : "--:--";
 }
 
 function groupByDate(notifications: AppNotification[]): Record<string, AppNotification[]> {
@@ -76,11 +80,7 @@ function groupByDate(notifications: AppNotification[]): Record<string, AppNotifi
     const parsed = n?.createdAt ? new Date(n.createdAt) : null;
     const date =
       parsed && !Number.isNaN(parsed.getTime())
-        ? parsed.toLocaleDateString("pt-BR", {
-            weekday: "long",
-            day: "2-digit",
-            month: "long",
-          })
+        ? dateFormatter.format(parsed)
         : "Sem data";
     if (!acc[date]) acc[date] = [];
     acc[date].push(n);
@@ -100,12 +100,24 @@ function TabFallback() {
 
 export function NotificationsPage() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<"feed" | "custom" | "settings">("feed");
-  const [activeFilter, setActiveFilter] = useState<FilterType>("ALL");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab");
+  const activeTab = tab === "custom" || tab === "settings" ? tab : "feed";
+  function setActiveTab(next: "feed" | "custom" | "settings") {
+    setParams(next === "feed" ? {} : { tab: next }, { replace: true });
+  }
+  const [activeFilter, setFilter] = useState<FilterType>("ALL");
+  const [limit, setLimit] = useState(batchSize);
+  function setActiveFilter(value: FilterType) {
+    setFilter(value);
+    setLimit(batchSize);
+  }
 
-  const { data: notifications = [], isLoading } = useQuery<AppNotification[]>({
+  const { data: notifications = [], isLoading, isError, refetch } = useQuery<AppNotification[]>({
     queryKey: ["notifications"],
     queryFn: notificationApi.getAll,
+    enabled: activeTab === "feed",
+    staleTime: 0,
   });
 
   const markAsReadMutation = useMutation({
@@ -125,21 +137,21 @@ export function NotificationsPage() {
     },
   });
 
-  const safeNotifications = Array.isArray(notifications) ? notifications : [];
-  const filtered =
-    activeFilter === "ALL"
-      ? safeNotifications
-      : safeNotifications.filter((n) => n.type === activeFilter);
-
-  const grouped = groupByDate(filtered);
-  const unreadCount = safeNotifications.filter((n) => !n.isRead).length;
+  const { filtered, unreadCount } = useMemo(() => {
+    const inbox = Array.isArray(notifications) ? notifications : [];
+    return {
+      filtered: activeFilter === "ALL" ? inbox : inbox.filter(n => n.type === activeFilter),
+      unreadCount: inbox.reduce((total, n) => total + Number(!n.isRead), 0),
+    };
+  }, [notifications, activeFilter]);
+  const grouped = useMemo(() => groupByDate(filtered.slice(0, limit)), [filtered, limit]);
 
   return (
     <div>
       <PageHeader
         eyebrow="Sistema & Alertas"
         icon={<Bell className="w-3.5 h-3.5" />}
-        title="Central de Notificações"
+        title="Notificações"
         subtitle="Gerencie seus alertas, lembretes personalizados, briefings diários e integração com o Telegram."
         badge={
           unreadCount > 0 ? (
@@ -167,7 +179,7 @@ export function NotificationsPage() {
       <div
         role="tablist"
         aria-label="Seções de notificações"
-        className="flex flex-wrap items-center gap-1 mb-6 p-1 bg-[#111113] border border-white/[0.06] rounded-2xl w-full sm:w-fit"
+        className="os-notification-tabs flex flex-wrap items-center gap-1 mb-6 p-1 bg-surface border border-white/[0.06] rounded-2xl w-full sm:w-fit"
       >
         <button
           type="button"
@@ -216,7 +228,7 @@ export function NotificationsPage() {
           }`}
         >
           <Sliders size={15} className={activeTab === "settings" ? "text-white" : "text-zinc-500"} />
-          <span>Configurações & Horários</span>
+          <span>Ajustes</span>
         </button>
       </div>
 
@@ -238,7 +250,10 @@ export function NotificationsPage() {
       {activeTab === "feed" && (
         <div className="space-y-6">
           {/* Filtros */}
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <select className="os-category" aria-label="Categoria das notificações" value={activeFilter} onChange={e => setActiveFilter(e.target.value as FilterType)}>
+            {FILTERS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+          <div className="os-categories">
             {FILTERS.map((f) => (
               <FilterPill
                 key={f.value}
@@ -257,6 +272,10 @@ export function NotificationsPage() {
                 <Loader2 className="w-6 h-6 animate-spin text-zinc-500" />
               </div>
             </SurfacePanel>
+          ) : isError && !filtered.length ? (
+            <EmptyState icon={<Bell size={20} />} title="Não foi possível carregar os avisos"
+              description="Verifique sua conexão e tente novamente."
+              action={<button className="os-primary" onClick={() => refetch()}>Tentar novamente</button>} />
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={<BellRing size={20} />}
@@ -280,9 +299,9 @@ export function NotificationsPage() {
                       return (
                         <div
                           key={notif.id}
-                          className={`relative p-4 rounded-2xl border bg-[#111113] transition-colors ${
+                          className={`relative p-4 rounded-2xl border bg-surface transition-colors ${
                             notif.isRead
-                              ? "border-white/[0.04] opacity-60 hover:opacity-85"
+                              ? "border-white/[0.05]"
                               : "border-white/[0.1] hover:border-white/[0.16]"
                           }`}
                         >
@@ -290,13 +309,14 @@ export function NotificationsPage() {
                             <button
                               type="button"
                               onClick={() => markAsReadMutation.mutate(notif.id)}
-                              className="absolute top-4 right-4 w-2 h-2 rounded-full bg-emerald-400/80 hover:bg-emerald-400 transition-colors"
+                              className="absolute top-0.5 right-0.5 size-11 grid place-items-center rounded-full hover:bg-emerald-400/10 after:size-2.5 after:rounded-full after:bg-emerald-400"
+                              disabled={markAsReadMutation.isPending}
                               title="Marcar como lida"
                               aria-label="Marcar notificação como lida"
                             />
                           )}
 
-                          <div className="flex items-start gap-3 pr-5">
+                          <div className="flex items-start gap-3 pr-7">
                             <div className="mt-0.5">
                               <NotificationCategoryIcon type={notif.type} size={15} />
                             </div>
@@ -321,6 +341,11 @@ export function NotificationsPage() {
                   </div>
                 </section>
               ))}
+              {limit < filtered.length && (
+                <button type="button" className="os-show-more" onClick={() => setLimit(current => current + batchSize)}>
+                  <ChevronDown size={16} />Mostrar mais avisos <span>{limit} de {filtered.length}</span>
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -13,39 +13,15 @@ import {
   TrendingUp,
   Tv,
 } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { ActivityBars } from "@/components/ui/mini-charts";
 import { EmptyState, StatCard, SurfacePanel } from "@/components/ui/page-shell";
-import { buildLmsMediaUrl } from "@/components/media/media-poster";
+import { buildLmsMediaUrl } from "@/lib/media-urls";
 import { radarApi } from "@/lib/api";
 import { useAuthStore } from "@/lib/authStore";
 import { watchlistMoviesApi } from "@/lib/media-api";
-import { EpisodeDTO, SerieWatchStatusDTO } from "@/lib/types";
-
-interface SeasonCompletion {
-  showTitle: string;
-  showTmdbId: string;
-  seasonNumber: number;
-  days: number;
-  startDate: Date;
-  endDate: Date;
-  episodesCount: number;
-}
-
-interface SeriesCompletion {
-  showTitle: string;
-  showTmdbId: string;
-  days: number;
-  startDate: Date;
-  endDate: Date;
-  episodesCount: number;
-}
+import type { SerieWatchStatusDTO } from "@/lib/types";
+import { useMemo } from "react";
+import { summarizeShows } from "./media-summary";
 
 export function MediaStats() {
   const userId = useAuthStore((state) => state.userId);
@@ -56,7 +32,10 @@ export function MediaStats() {
     queryFn: radarApi.getEpisodesToWatch,
     staleTime: 1000 * 60 * 5,
   });
-  const shows = Array.isArray(rawShows) ? rawShows : [];
+  const {
+    totalEpisodes, watchedEpisodes, seriesCompleted, totalRatings, mostGivenRating, bestEpisodes,
+    topGenres, topNetworks, averageRating, ratingDistribution, seasonCompletions, seriesCompletions,
+  } = useMemo(() => summarizeShows(Array.isArray(rawShows) ? rawShows : []), [rawShows]);
 
   const { data: rawMovies = [], isLoading: isLoadingMovies } = useQuery({
     queryKey: ["media-watchlist-movies-count"],
@@ -78,24 +57,11 @@ export function MediaStats() {
     );
   }
 
-  const totalEpisodes = shows.reduce(
-    (acc, s) => acc + (s.totalAiredEpisodes ?? 0),
-    0,
-  );
-  const watchedEpisodes = shows.reduce((acc, s) => {
-    const eps = Array.isArray(s.episodes) ? s.episodes : [];
-    return (
-      acc +
-      eps.filter((e) => e.watched).length +
-      (s.rewatchCount || 0) * (s.totalAiredEpisodes ?? 0)
-    );
-  }, 0);
-
   const timeSpentSeriesMinutes = watchedEpisodes * 45;
   const totalMovies = movies.length;
 
   const formatTime = (totalMinutes: number) => {
-    if (totalMinutes === 0) return "0 horas";
+    if (totalMinutes < 60) return totalMinutes + " min";
     const days = Math.floor(totalMinutes / (24 * 60));
     const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
 
@@ -106,166 +72,8 @@ export function MediaStats() {
     return parts.join(" e ");
   };
 
-  const seriesCompleted = shows.reduce((acc, s) => {
-    if (s.rewatching) {
-      return acc + (s.rewatchCount || 0);
-    } else if (s.unwatchedCount === 0 && !s.watchLater) {
-      return acc + 1 + (s.rewatchCount || 0);
-    }
-    return acc;
-  }, 0);
-
-  const genreCounts: Record<string, number> = {};
-  shows.forEach((show) => {
-    if (Array.isArray(show.genres)) {
-      show.genres.forEach((genre) => {
-        if (genre) genreCounts[genre] = (genreCounts[genre] || 0) + 1;
-      });
-    }
-  });
-
-  const topGenres = Object.entries(genreCounts)
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 5);
-  const maxGenreCount = topGenres.length > 0 ? topGenres[0].count : 1;
-
-  const networkCounts: Record<string, number> = {};
-  shows.forEach((show) => {
-    if (Array.isArray(show.networks)) {
-      show.networks.forEach((net) => {
-        if (net) networkCounts[net] = (networkCounts[net] || 0) + 1;
-      });
-    }
-  });
-
-  const topNetworks = Object.entries(networkCounts)
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 5);
-  const maxNetworkCount = topNetworks.length > 0 ? topNetworks[0].count : 1;
-
-  const allRatedEpisodes = shows.flatMap((show) => {
-    const eps = Array.isArray(show.episodes) ? show.episodes : [];
-    return eps
-      .filter((ep) => ep.watched && ep.rating !== undefined && ep.rating !== null)
-      .map((ep) => ({
-        ...ep,
-        showTitle: show.title,
-        showPoster: show.posterUrl,
-        showId: show.tmdbId,
-      }));
-  });
-
-  const totalRatings = allRatedEpisodes.length;
-  const averageRating =
-    totalRatings > 0
-      ? allRatedEpisodes.reduce((acc, ep) => acc + (ep.rating ?? 0), 0) /
-        totalRatings
-      : 0;
-
-  const ratingFrequencies: Record<number, number> = {};
-  allRatedEpisodes.forEach((ep) => {
-    const val = Math.round(ep.rating ?? 0);
-    ratingFrequencies[val] = (ratingFrequencies[val] || 0) + 1;
-  });
-
-  let mostGivenRating = 0;
-  let maxFreq = 0;
-  Object.entries(ratingFrequencies).forEach(([rating, freq]) => {
-    if (freq > maxFreq) {
-      maxFreq = freq;
-      mostGivenRating = parseFloat(rating);
-    }
-  });
-
-  const bestEpisodes = [...allRatedEpisodes]
-    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
-    .slice(0, 5);
-
-  const ratingDistribution = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(
-    (ratingVal) => ({
-      rating: `${ratingVal}★`,
-      quantidade: ratingFrequencies[ratingVal] || 0,
-    }),
-  );
-
-  const seasonCompletions: SeasonCompletion[] = [];
-  const seriesCompletions: SeriesCompletion[] = [];
-
-  shows.forEach((show) => {
-    const eps = Array.isArray(show.episodes) ? show.episodes : [];
-    if (eps.length === 0) return;
-
-    const seriesWatchedEps = eps.filter((e) => e.watched);
-    const seriesAllWatched = show.unwatchedCount === 0;
-
-    if (seriesAllWatched && seriesWatchedEps.length > 0) {
-      const watchedDates = seriesWatchedEps
-        .filter((e) => e.watchedAt)
-        .map((e) => new Date(e.watchedAt!))
-        .filter((d) => !Number.isNaN(d.getTime()))
-        .sort((a, b) => a.getTime() - b.getTime());
-
-      if (watchedDates.length === seriesWatchedEps.length) {
-        const startDate = watchedDates[0];
-        const endDate = watchedDates[watchedDates.length - 1];
-        const diffDays = Math.floor(
-          Math.abs(endDate.getTime() - startDate.getTime()) /
-            (1000 * 60 * 60 * 24),
-        );
-        seriesCompletions.push({
-          showTitle: show.title,
-          showTmdbId: show.tmdbId,
-          days: diffDays,
-          startDate,
-          endDate,
-          episodesCount: seriesWatchedEps.length,
-        });
-      }
-    }
-
-    const seasonsGrouped: Record<number, EpisodeDTO[]> = {};
-    eps.forEach((ep) => {
-      if (!seasonsGrouped[ep.seasonNumber]) {
-        seasonsGrouped[ep.seasonNumber] = [];
-      }
-      seasonsGrouped[ep.seasonNumber].push(ep);
-    });
-
-    Object.entries(seasonsGrouped).forEach(([seasonNumStr, seasonEps]) => {
-      const seasonNumber = parseInt(seasonNumStr, 10);
-      const allWatched = seasonEps.every((e) => e.watched);
-      if (allWatched && seasonEps.length > 0) {
-        const watchedDates = seasonEps
-          .filter((e) => e.watchedAt)
-          .map((e) => new Date(e.watchedAt!))
-          .filter((d) => !Number.isNaN(d.getTime()))
-          .sort((a, b) => a.getTime() - b.getTime());
-
-        if (watchedDates.length === seasonEps.length) {
-          const startDate = watchedDates[0];
-          const endDate = watchedDates[watchedDates.length - 1];
-          const diffDays = Math.floor(
-            Math.abs(endDate.getTime() - startDate.getTime()) /
-              (1000 * 60 * 60 * 24),
-          );
-          seasonCompletions.push({
-            showTitle: show.title,
-            showTmdbId: show.tmdbId,
-            seasonNumber,
-            days: diffDays,
-            startDate,
-            endDate,
-            episodesCount: seasonEps.length,
-          });
-        }
-      }
-    });
-  });
-
-  seasonCompletions.sort((a, b) => b.endDate.getTime() - a.endDate.getTime());
-  seriesCompletions.sort((a, b) => b.endDate.getTime() - a.endDate.getTime());
+  const maxGenreCount = topGenres[0]?.count ?? 1;
+  const maxNetworkCount = topNetworks[0]?.count ?? 1;
 
   return (
     <div className="flex flex-col gap-5">
@@ -369,7 +177,7 @@ export function MediaStats() {
           icon={<BarChart2 className="w-4 h-4 text-zinc-400" />}
           action={
             totalRatings > 0 ? (
-              <div className="flex gap-3 text-xs font-medium bg-[#161619] border border-white/[0.06] px-2.5 py-1 rounded-lg tabular-nums">
+              <div className="flex gap-3 text-xs font-medium bg-raised border border-white/[0.06] px-2.5 py-1 rounded-lg tabular-nums">
                 <span className="text-zinc-400">
                   Média:{" "}
                   <span className="text-white">{averageRating.toFixed(1)}★</span>
@@ -392,43 +200,11 @@ export function MediaStats() {
             />
           ) : (
             <div className="w-full min-h-[220px] h-[220px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={ratingDistribution}
-                  margin={{ top: 10, right: 10, left: -25, bottom: 0 }}
-                >
-                  <XAxis
-                    dataKey="rating"
-                    stroke="#71717a"
-                    fontSize={10}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    stroke="#71717a"
-                    fontSize={10}
-                    tickLine={false}
-                    axisLine={false}
-                    allowDecimals={false}
-                  />
-                  <Tooltip
-                    cursor={{ fill: "rgba(255, 255, 255, 0.03)" }}
-                    contentStyle={{
-                      backgroundColor: "#161619",
-                      borderColor: "rgba(255, 255, 255, 0.08)",
-                      borderRadius: "12px",
-                      fontSize: "11px",
-                      color: "#fff",
-                    }}
-                  />
-                  <Bar
-                    dataKey="quantidade"
-                    fill="#38bdf8"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={36}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+              <ActivityBars title="Episódios por nota" data={ratingDistribution.map(item => ({
+                value: item.quantidade,
+                label: String(item.rating),
+                detail: "Nota " + item.rating + " · " + item.quantidade + " episódios",
+              }))} />
             </div>
           )}
         </SurfacePanel>
@@ -448,7 +224,7 @@ export function MediaStats() {
               {bestEpisodes.map((ep, idx) => (
                 <div
                   key={`${ep.showId}-${ep.seasonNumber}-${ep.episodeNumber}`}
-                  className="flex items-center justify-between gap-3 p-2.5 bg-[#161619] border border-white/[0.06] rounded-xl"
+                  className="flex items-center justify-between gap-3 p-2.5 bg-raised border border-white/[0.06] rounded-xl"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-5 h-5 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center shrink-0">
@@ -497,15 +273,15 @@ export function MediaStats() {
             />
           ) : (
             <div className="flex flex-col gap-2.5">
-              {seasonCompletions.slice(0, 5).map((comp) => {
+              {seasonCompletions.map((comp) => {
                 const url = buildLmsMediaUrl("SERIES", comp.showTmdbId);
                 return (
                   <a
-                    key={`${comp.showTitle}-${comp.seasonNumber}`}
+                    key={`${comp.showTmdbId}-${comp.seasonNumber}`}
                     href={url || "#"}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block p-3 bg-[#161619] border border-white/[0.06] hover:border-white/[0.12] rounded-xl transition-colors group"
+                    className="block p-3 bg-raised border border-white/[0.06] hover:border-white/[0.12] rounded-xl transition-colors group"
                   >
                     <span className="text-[10px] text-zinc-500 font-semibold block uppercase tracking-wider group-hover:text-zinc-300 transition-colors">
                       {comp.showTitle}
@@ -556,15 +332,15 @@ export function MediaStats() {
             />
           ) : (
             <div className="flex flex-col gap-2.5">
-              {seriesCompletions.slice(0, 5).map((comp) => {
+              {seriesCompletions.map((comp) => {
                 const url = buildLmsMediaUrl("SERIES", comp.showTmdbId);
                 return (
                   <a
-                    key={comp.showTitle}
+                    key={comp.showTmdbId}
                     href={url || "#"}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block p-3 bg-[#161619] border border-white/[0.06] hover:border-white/[0.12] rounded-xl transition-colors group"
+                    className="block p-3 bg-raised border border-white/[0.06] hover:border-white/[0.12] rounded-xl transition-colors group"
                   >
                     <span className="text-[10px] text-zinc-500 font-semibold block uppercase tracking-wider">
                       Série Concluída

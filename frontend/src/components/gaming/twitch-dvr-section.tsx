@@ -107,7 +107,7 @@ export function TwitchDvrSection() {
     >
       {/* Status Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-        <div className="bg-[#09090b] border border-white/[0.06] rounded-xl p-3.5 flex items-center gap-3">
+        <div className="bg-canvas border border-white/[0.06] rounded-xl p-3.5 flex items-center gap-3">
           <div
             className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${
               isOnline
@@ -135,7 +135,7 @@ export function TwitchDvrSection() {
           </div>
         </div>
 
-        <div className="bg-[#09090b] border border-white/[0.06] rounded-xl p-3.5 flex items-center gap-3">
+        <div className="bg-canvas border border-white/[0.06] rounded-xl p-3.5 flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-white/[0.04] text-zinc-300 border border-white/[0.06] flex items-center justify-center shrink-0">
             <CloudUpload className="w-4 h-4" />
           </div>
@@ -149,7 +149,7 @@ export function TwitchDvrSection() {
           </div>
         </div>
 
-        <div className="bg-[#09090b] border border-white/[0.06] rounded-xl p-3.5 flex items-center gap-3">
+        <div className="bg-canvas border border-white/[0.06] rounded-xl p-3.5 flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-white/[0.04] text-zinc-300 border border-white/[0.06] flex items-center justify-center shrink-0">
             <HardDrive className="w-4 h-4" />
           </div>
@@ -180,7 +180,7 @@ export function TwitchDvrSection() {
           />
         </button>
         {showStorageNote && (
-          <div className="mt-2 bg-[#09090b] border border-white/[0.06] rounded-xl p-3 text-xs text-zinc-400 leading-relaxed">
+          <div className="mt-2 bg-canvas border border-white/[0.06] rounded-xl p-3 text-xs text-zinc-400 leading-relaxed">
             Para proteger o disco de 50GB da VPS, os arquivos gravados são
             mantidos temporariamente no servidor e, 10 minutos após o término da
             transmissão, o <strong className="text-zinc-200">Rclone</strong>{" "}
@@ -207,7 +207,7 @@ export function TwitchDvrSection() {
             {vods.map((vod, idx) => (
               <div
                 key={vod.stream_id || vod.basename || idx}
-                className="bg-[#09090b] border border-white/[0.06] hover:border-white/[0.12] rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors"
+                className="bg-canvas border border-white/[0.06] hover:border-white/[0.12] rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.06] flex items-center justify-center text-zinc-400 shrink-0">
