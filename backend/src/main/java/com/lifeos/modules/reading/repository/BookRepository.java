@@ -14,6 +14,16 @@ import java.util.List;
 public interface BookRepository extends JpaRepository<Book, String> {
     java.util.Optional<Book> findByIdAndUserId(String id, String userId);
 
+    // Older installations can have a second collection table outside Hibernate's search path.
+    @Query(value = "SELECT to_regclass('reading.book_genres') IS NOT NULL " +
+            "AND to_regclass('reading.book_genres') IS DISTINCT FROM to_regclass('book_genres')",
+            nativeQuery = true)
+    boolean hasLegacyGenreTable();
+
+    @Modifying
+    @Query(value = "DELETE FROM reading.book_genres WHERE book_id = :bookId", nativeQuery = true)
+    void removeLegacyGenres(@Param("bookId") String bookId);
+
     List<Book> findAllByUserIdOrderByStartedAtDesc(String userId);
 
     List<Book> findByStatusAndUpdatedAtBefore(String status, LocalDateTime date);

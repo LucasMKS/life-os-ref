@@ -126,7 +126,6 @@ export function ReadingDashboard() {
           ? "Livro adicionado em Lendo Agora!"
           : "Livro adicionado à fila de leitura!",
       );
-      setIsAddModalOpen(false);
       invalidateAllReading();
     },
   });
@@ -1036,7 +1035,8 @@ export function ReadingDashboard() {
             onClose={() => setIsAddModalOpen(false)}
             isAdding={addBookMutation.isPending}
             failed={addBookMutation.isError}
-            onAddBook={(book, initialStatus) => addBookMutation.mutate({ book, initialStatus })}
+            onAddBook={(book, initialStatus, onSuccess) =>
+              addBookMutation.mutate({ book, initialStatus }, { onSuccess })}
           />
         </Suspense>
       )}

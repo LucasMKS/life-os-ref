@@ -5,7 +5,10 @@ import com.lifeos.modules.reading.model.BookNote;
 import com.lifeos.modules.reading.model.ReadingSession;
 import com.lifeos.modules.reading.repository.BookRepository;
 import com.lifeos.modules.reading.service.ReadingService;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
@@ -39,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @ContextConfiguration(classes = ReadingRemovalTest.Config.class)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ReadingRemovalTest {
     @Configuration
     @EntityScan(basePackageClasses = Book.class)
@@ -55,23 +59,39 @@ class ReadingRemovalTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
+    @Order(1)
     void removesOnlyOwnedBookIncludingItsSessionsNotesAndGenres() {
+        verifyRemoval(false);
+    }
+
+    @Test
+    @Order(2)
+    void removesBookWithAnOldGenreLinkInTheReadingSchema() {
+        verifyRemoval(true);
+    }
+
+    private void verifyRemoval(boolean legacy) {
         Book book = Book.builder().userId("reader").title("Marvel Must Have. Secret Wars. Guerras secretas")
                 .status("READ").genres(new ArrayList<>(List.of("HQ"))).build();
         book.setNotes(new ArrayList<>(List.of(BookNote.builder().book(book).userId("reader").note("Nota").build())));
         book.setSessions(new ArrayList<>(List.of(ReadingSession.builder().book(book).userId("reader").pagesRead(12).build())));
         String id = books.saveAndFlush(book).getId();
+        if (legacy) {
+            jdbc.execute("create table if not exists reading.book_genres (book_id varchar(255) references reading.books(id), genre varchar(255))");
+            jdbc.update("insert into reading.book_genres (book_id, genre) values (?, ?)", id, "HQ");
+            jdbc.update("delete from public.book_genres where book_id = ?", id);
+        }
         assertThrows(NoSuchElementException.class, () -> service.removeBookFromLibrary("other", id));
         assertThrows(NoSuchElementException.class, () -> service.removeBookFromLibrary(null, id));
         assertTrue(books.existsById(id));
-        assertChildren(id, 1);
+        assertChildren(id, 1, legacy);
         service.removeBookFromLibrary("reader", id);
         assertFalse(books.existsById(id));
-        assertChildren(id, 0);
+        assertChildren(id, 0, legacy);
     }
 
-    private void assertChildren(String id, int expected) {
-        for (String table : List.of("reading.book_notes", "reading.reading_sessions", "book_genres")) {
+    private void assertChildren(String id, int expected, boolean legacy) {
+        for (String table : List.of("reading.book_notes", "reading.reading_sessions", legacy ? "reading.book_genres" : "public.book_genres")) {
             assertEquals(expected, jdbc.queryForObject("select count(*) from " + table + " where book_id = ?", Integer.class, id));
         }
     }

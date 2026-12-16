@@ -7,9 +7,10 @@ type Props = {
   onClose: () => void;
   variant?: "picker" | "sheet" | "search" | "form";
   busy?: boolean;
+  closeOnEscape?: boolean;
 };
 
-export function Dialog({ title, onClose, variant = "picker", busy = false, children }: Props) {
+export function Dialog({ title, onClose, variant = "picker", busy = false, closeOnEscape = true, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   // Close while the node is still attached, so the native focus trap is
   // released before React removes the dialog.
@@ -37,10 +38,10 @@ export function Dialog({ title, onClose, variant = "picker", busy = false, child
         if (event.key === "Escape" && !event.nativeEvent.isComposing &&
             event.target instanceof HTMLInputElement && event.target.type === "search") {
           event.preventDefault();
-          if (!busy) onClose();
+          if (!busy && closeOnEscape) onClose();
         }
       }}
-      onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
+      onCancel={event => { event.preventDefault(); if (!busy && closeOnEscape) onClose(); }}
       onClick={e => { if (!busy && e.target === e.currentTarget) onClose(); }}
     >
       <div>

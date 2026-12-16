@@ -546,6 +546,9 @@ public class ReadingService {
         // Keep the managed book and its lazy notes and sessions in one persistence context.
         Book book = repository.findByIdAndUserId(bookId, userId)
                 .orElseThrow(() -> new NoSuchElementException("Livro não encontrado."));
+        if (repository.hasLegacyGenreTable()) {
+            repository.removeLegacyGenres(bookId);
+        }
         repository.delete(book);
     }
 

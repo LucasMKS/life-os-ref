@@ -83,10 +83,27 @@ test('inclusão de livro espera a digitação e abre sem vazar a busca anterior'
   await expect(dialog.getByText('Projeto Hail Mary')).toBeVisible();
   expect(calls.filter(p => p === '/reading/search')).toHaveLength(1);
   expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  const submissions = [];
+  await page.route('**/reading/library', route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const book = route.request().postDataJSON();
+    submissions.push(book.status);
+    return route.fulfill({ json: book });
+  });
+  await dialog.getByRole('button', { name: 'Adicionar à fila' }).first().tap();
+  await expect(dialog.getByText('Adicionado à fila', { exact: true })).toBeVisible();
+  await expect(search).toHaveValue('Projeto Hail Mary');
+  await dialog.getByRole('button', { name: 'Começar a ler' }).first().tap();
+  await expect(dialog.getByText('Adicionado a Lendo Agora')).toBeVisible();
+  expect(submissions).toEqual(['WANT_TO_READ', 'READING']);
   await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Fechar', exact: true }).tap();
   await expect(dialog).toHaveCount(0);
   await add.tap();
   await expect(search).toHaveValue('');
+  await page.touchscreen.tap(1, 1);
+  await expect(dialog).toHaveCount(0);
 });
 
 test('editar, visualizar e cancelar uma nota em tela estreita', async ({ page }) => {
