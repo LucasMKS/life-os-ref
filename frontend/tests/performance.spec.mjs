@@ -97,7 +97,7 @@ test('300 séries, a busca alcança o último item sem montar a coleção inteir
   await page.goto('/media');
   const rows = page.locator('.card-container');
   await expect(rows).toHaveCount(12);
-  await expect(page.locator('.os-media-summary .os-stat-value')).toHaveText(['2', '300', '3']);
+  await expect(page.locator('.os-media-summary .os-stat-value')).toHaveText(['0', '0', '2']);
   expect(calls.filter(p => p === path)).toHaveLength(1);
   expect(calls).not.toContain('/lms-favorite/watchlist/series');
   await page.getByPlaceholder('Pesquisar série...').fill('inexistente');
@@ -128,7 +128,7 @@ test('uma falha no feed de séries não parece uma fila vazia e permite tentar d
   await page.unroute(pattern);
   await page.getByRole('button', { name: 'Tentar novamente' }).tap();
   await expect(page.locator('.card-container')).toHaveCount(1);
-  await expect(page.locator('.os-media-summary .os-stat-value')).toHaveText(['2', '1', '3']);
+  await expect(page.locator('.os-media-summary .os-stat-value')).toHaveText(['0', '1', '2']);
 });
 
 test('1.000 avisos, contagem leve e leitura individual ou em lote', async ({ page }) => {

@@ -646,14 +646,14 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
               >
                 <div className="flex gap-3.5">
                   {/* Poster */}
-                  <div className="flex flex-col gap-1.5 shrink-0 w-[72px] md:w-[80px]">
+                  <div className="flex flex-col gap-1.5 shrink-0 w-[60px] md:w-[64px]">
                     {showUrl ? (
                       <a
                         href={showUrl}
                         aria-label={"Abrir " + show.title + " no LMS Filmes"}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="w-full h-[108px] md:h-[120px] rounded-xl overflow-hidden border border-white/[0.06] bg-surface block hover:opacity-90 transition-opacity"
+                        className="w-full h-[90px] md:h-[96px] rounded-xl overflow-hidden border border-white/[0.06] bg-surface block hover:opacity-90 transition-opacity"
                       >
                         <MediaPoster
                           src={show.posterUrl}
@@ -663,7 +663,7 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
                         />
                       </a>
                     ) : (
-                      <div className="w-full h-[108px] md:h-[120px] rounded-xl overflow-hidden border border-white/[0.06] bg-surface">
+                      <div className="w-full h-[90px] md:h-[96px] rounded-xl overflow-hidden border border-white/[0.06] bg-surface">
                         <MediaPoster
                           src={show.posterUrl}
                           alt={show.title}
@@ -749,42 +749,29 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
                         </h3>
                       </div>
 
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        {isUnreleased ? (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-white/[0.06] text-zinc-300 border border-white/[0.08]">
-                            Em Breve
-                          </span>
-                        ) : (
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider border ${
-                              show.unwatchedCount > 0
-                                ? "bg-white/[0.06] text-zinc-200 border-white/[0.1]"
-                                : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                            }`}
-                          >
-                            {show.unwatchedCount > 0
-                              ? show.unwatchedCount === 1
-                                ? "1 pendente"
-                                : `${show.unwatchedCount} pendentes`
-                              : "Em dia"}
-                          </span>
-                        )}
-
-                        {show.rewatching && !isUnreleased && (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                            {(show.rewatchCount || 0) + 1}ª vez
-                          </span>
-                        )}
-
-                        {!show.rewatching &&
-                          typeof show.rewatchCount === "number" &&
-                          show.rewatchCount > 0 &&
-                          !isUnreleased && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                              Viu {show.rewatchCount + 1}x
+                      {(isUnreleased || show.rewatching || (show.rewatchCount ?? 0) > 0) && (
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          {isUnreleased && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-white/[0.06] text-zinc-300 border border-white/[0.08]">
+                              Em breve
                             </span>
                           )}
-                      </div>
+                          {show.rewatching && !isUnreleased && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                              {(show.rewatchCount || 0) + 1}ª vez
+                            </span>
+                          )}
+
+                          {!show.rewatching &&
+                            typeof show.rewatchCount === "number" &&
+                            show.rewatchCount > 0 &&
+                            !isUnreleased && (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                                Viu {show.rewatchCount + 1}x
+                              </span>
+                            )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Progress Bar */}
@@ -801,7 +788,10 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
                     ) : (
                       <div className="my-2">
                         <div className="flex justify-between items-center mb-1 text-[10px] text-zinc-400 font-mono tabular-nums">
-                          <span>Progresso</span>
+                          <span className={show.unwatchedCount > 0 ? "text-zinc-300" : "text-emerald-400"}>
+                            {show.unwatchedCount === 1 ? "1 pendente" :
+                              show.unwatchedCount > 0 ? `${show.unwatchedCount} pendentes` : "Em dia"}
+                          </span>
                           <span>
                             {progressPercent}% ({watchedCount}/{show.totalAiredEpisodes})
                           </span>
@@ -1048,17 +1038,25 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
                                   }
                                 }}
                                 disabled={isPending}
-                                className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 ${
-                                  ep.watched
-                                    ? "bg-emerald-500 border-emerald-500 text-zinc-950"
-                                    : "border-zinc-500 hover:border-zinc-300 bg-transparent"
-                                }`}
+                                role="checkbox"
+                                aria-checked={ep.watched}
+                                aria-label={`Temporada ${ep.seasonNumber}, episódio ${ep.episodeNumber} assistido`}
+                                className="os-episode-check"
                               >
-                                {isPending ? (
-                                  <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                                ) : ep.watched ? (
-                                  <Check className="w-3 h-3 stroke-[3]" />
-                                ) : null}
+                                <span
+                                  aria-hidden="true"
+                                  className={`rounded border flex items-center justify-center transition-colors ${
+                                    ep.watched
+                                      ? "bg-emerald-500 border-emerald-500 text-zinc-950"
+                                      : "border-zinc-500 hover:border-zinc-300 bg-transparent"
+                                  }`}
+                                >
+                                  {isPending ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : ep.watched ? (
+                                    <Check className="w-3 h-3 stroke-[3]" />
+                                  ) : null}
+                                </span>
                               </button>
 
                               <div className="min-w-0 flex flex-col">

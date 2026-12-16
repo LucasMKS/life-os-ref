@@ -1,49 +1,27 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Film, Sparkles, Tv } from "lucide-react";
+import { Film, Award, Tv } from "lucide-react";
 import { StatCard } from "@/components/ui/page-shell";
-import { radarApi } from "@/lib/api";
+import type { useEpisodeQueue } from "./use-episode-queue";
 import { watchlistMoviesApi } from "@/lib/media-api";
 
-type MediaOverview = {
-  releasesThisWeek: number;
-  totalUpcoming: number;
-};
-
-export function MediaStatsStrip({ seriesCount }: { seriesCount: number | null }) {
+export function MediaStatsStrip({ queue }: { queue: ReturnType<typeof useEpisodeQueue> }) {
+  const unavailable = queue.isLoading || queue.unavailable;
   const { data: movies, isLoading: loadingMovies } = useQuery({
     queryKey: ["media-watchlist-movies-count"],
     queryFn: watchlistMoviesApi.getWatchlistMovies,
     staleTime: 1000 * 60 * 5,
   });
 
-  const { data: overview, isLoading: loadingOverview } = useQuery<MediaOverview>({
-    queryKey: ["media-overview"],
-    queryFn: radarApi.getMediaOverview,
-    staleTime: 1000 * 60 * 10,
-  });
-
-  const movieCount = Array.isArray(movies) ? movies.length : "—";
-  const releasesCount = overview?.releasesThisWeek ?? "—";
-
   return (
     <div className="os-summary os-media-summary">
-      <StatCard
-        label="Filmes na lista"
-        value={loadingMovies ? "—" : movieCount}
-        icon={<Film className="w-4 h-4 text-zinc-400" />}
-      />
-      <StatCard
-        label="Séries em curso"
-        value={seriesCount ?? "—"}
-        icon={<Tv className="w-4 h-4 text-zinc-400" />}
-      />
-      <StatCard
-        label="Estreias na semana"
-        value={loadingOverview ? "—" : releasesCount}
-        icon={<Sparkles className="w-4 h-4 text-emerald-400" />}
-      />
+      <StatCard label="Episódios Assistidos" value={unavailable ? "—" : queue.watchedEpisodes}
+        icon={<Tv size={16} />} />
+      <StatCard label="Séries em Dia" value={unavailable ? "—" : queue.upToDateShows.length}
+        icon={<Award size={16} className="text-emerald-400" />} />
+      <StatCard label="Filmes na Watchlist" value={loadingMovies || !Array.isArray(movies) ? "—" : movies.length}
+        icon={<Film size={16} />} />
     </div>
   );
 }

@@ -538,15 +538,15 @@ public class ReadingService {
         return noteRepository.findRecentNotesByUserId(userId, PageRequest.of(0, clamped));
     }
 
+    @Transactional
     public void removeBookFromLibrary(String userId, String bookId) {
-        log.info("Removing book {} for user {}", bookId, userId);
-        repository.findById(bookId).ifPresent(book -> {
-            if (userId != null && !userId.equals(book.getUserId())) {
-                log.warn("User {} tentou deletar o livro {} que pertence a {}", userId, bookId, book.getUserId());
-                return;
-            }
-            repository.delete(book);
-        });
+        if (userId == null || userId.isBlank()) {
+            throw new NoSuchElementException("Livro não encontrado.");
+        }
+        // Keep the managed book and its lazy notes and sessions in one persistence context.
+        Book book = repository.findByIdAndUserId(bookId, userId)
+                .orElseThrow(() -> new NoSuchElementException("Livro não encontrado."));
+        repository.delete(book);
     }
 
     @Transactional

@@ -136,7 +136,7 @@ export function UpcomingReleasesRadar() {
             )}
           </div>
         }
-        className="w-full flex flex-col h-full"
+        className="os-releases w-full flex flex-col"
       >
         {isLoading ? (
           <div className="w-full flex flex-col items-center justify-center gap-3 py-16">
@@ -163,7 +163,7 @@ export function UpcomingReleasesRadar() {
                 <div
                   key={item.id}
                   onClick={() => handleOpenSchedule(item)}
-                  className={`group cursor-pointer relative shrink-0 w-[135px] sm:w-[155px] md:w-[180px] flex flex-col gap-2.5 snap-start rounded-xl p-1.5 transition-colors ${
+                  className={`group cursor-pointer relative shrink-0 w-[122px] sm:w-[138px] md:w-[148px] flex flex-col gap-2.5 snap-start rounded-xl p-1.5 transition-colors ${
                     isToday
                       ? "bg-emerald-500/[0.07] border border-emerald-500/25"
                       : "hover:bg-white/[0.03] border border-transparent hover:border-white/[0.08]"

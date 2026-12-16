@@ -249,7 +249,7 @@ export function ReadingDashboard() {
   const handleDelete = (id: string, e?: React.MouseEvent) => {
     e?.preventDefault();
     e?.stopPropagation();
-    if (confirm("Deseja mesmo remover este livro da sua estante?")) {
+    if (confirm("Remover este livro da estante, incluindo suas anotações e sessões de leitura?")) {
       deleteBookMutation.mutate(id);
     }
   };
@@ -877,7 +877,7 @@ export function ReadingDashboard() {
           </SurfacePanel>
 
           {/* Quero Ler + Finalizados */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="os-library-pair grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5">
               <SurfacePanel
                 title="Fila de Leitura"
@@ -899,7 +899,7 @@ export function ReadingDashboard() {
                   </div>
                 }
               >
-                <div className="flex flex-col gap-2.5 lg:max-h-[520px] lg:overflow-y-auto pr-1">
+                <div className="os-book-queue-list flex flex-col gap-2.5 pr-1">
                   {loadingLibrary ? (
                     <ReadingSkeleton />
                   ) : wantToRead.length > 0 ? (
@@ -935,8 +935,10 @@ export function ReadingDashboard() {
                     ))}
                   </div>
                 ) : read.length > 0 ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
-                    <BatchedItems resetOn={batchKey} items={read} label="livros" size={16}>{renderReadCard}</BatchedItems>
+                  <div className="os-finished-wrap">
+                    <div className="os-finished-grid" tabIndex={0} role="region" aria-label="Livros finalizados">
+                      <BatchedItems resetOn={batchKey} items={read} label="livros" size={24}>{renderReadCard}</BatchedItems>
+                    </div>
                   </div>
                 ) : (
                   <EmptyState
@@ -999,8 +1001,10 @@ export function ReadingDashboard() {
           icon={<CheckCircle2 className="w-4 h-4 text-emerald-400" />}
         >
           {read.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-              <BatchedItems resetOn={batchKey} items={read} label="livros" size={16}>{renderReadCard}</BatchedItems>
+            <div className="os-finished-wrap">
+              <div className="os-finished-grid" tabIndex={0} role="region" aria-label="Livros finalizados">
+                <BatchedItems resetOn={batchKey} items={read} label="livros" size={24}>{renderReadCard}</BatchedItems>
+              </div>
             </div>
           ) : (
             <EmptyState

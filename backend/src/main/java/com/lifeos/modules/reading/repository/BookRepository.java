@@ -12,6 +12,8 @@ import java.util.List;
 
 @Repository
 public interface BookRepository extends JpaRepository<Book, String> {
+    java.util.Optional<Book> findByIdAndUserId(String id, String userId);
+
     List<Book> findAllByUserIdOrderByStartedAtDesc(String userId);
 
     List<Book> findByStatusAndUpdatedAtBefore(String status, LocalDateTime date);

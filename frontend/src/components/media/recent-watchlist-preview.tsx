@@ -45,7 +45,7 @@ export function RecentWatchlistPreview() {
       className="flex-1 flex flex-col"
     >
       {isLoading ? (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="os-recent-posters">
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
@@ -60,7 +60,7 @@ export function RecentWatchlistPreview() {
           description="Adicione títulos no LMS Filmes para vê-los aqui."
         />
       ) : (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="os-recent-posters">
           {recent.map((item) => {
             const posterUrl = buildTmdbImageUrl(item.posterPath, "w500");
             const linkUrl = buildLmsMediaUrl(item.mediaType, item.id);

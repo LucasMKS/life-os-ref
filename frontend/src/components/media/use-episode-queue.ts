@@ -19,12 +19,17 @@ export function useEpisodeQueue() {
     refetchOnWindowFocus: true,
   });
 
-  const { upcomingShows, watchLaterShows, toWatchShows, upToDateShows } = useMemo(() => {
+  const { upcomingShows, watchLaterShows, toWatchShows, upToDateShows, watchedEpisodes } = useMemo(() => {
     const upcomingShows: SerieWatchStatusDTO[] = [];
     const watchLaterShows: SerieWatchStatusDTO[] = [];
     const toWatchShows: SerieWatchStatusDTO[] = [];
     const upToDateShows: SerieWatchStatusDTO[] = [];
+    let watchedEpisodes = 0;
     for (const show of Array.isArray(rawShows) ? rawShows : []) {
+      watchedEpisodes += (show.rewatchCount ?? 0) * (show.totalAiredEpisodes ?? 0);
+      if (Array.isArray(show.episodes)) {
+        for (const episode of show.episodes) if (episode.watched) watchedEpisodes++;
+      }
       // An aired episode takes priority over a stale "Planned" status.
       const unreleased = (show.totalAiredEpisodes ?? 0) <= 0 &&
         (!show.firstAirDate || show.firstAirDate > todayStr || show.status === "In Production" || show.status === "Planned");
@@ -33,11 +38,11 @@ export function useEpisodeQueue() {
       else if (show.unwatchedCount > 0) toWatchShows.push(show);
       else upToDateShows.push(show);
     }
-    return { upcomingShows, watchLaterShows, toWatchShows, upToDateShows };
+    return { watchedEpisodes, upcomingShows, watchLaterShows, toWatchShows, upToDateShows };
   }, [rawShows, todayStr]);
 
   return {
-    queryKey, todayStr, upcomingShows, watchLaterShows, toWatchShows, upToDateShows,
+    queryKey, todayStr, watchedEpisodes, upcomingShows, watchLaterShows, toWatchShows, upToDateShows,
     isLoading, unavailable: isError && !rawShows, refetch,
   };
 }
