@@ -8,5 +8,8 @@ public record LmsWebhookEventDTO(
     Integer seasonNumber,
     Integer episodeNumber,
     Double rating,
-    Integer rewatchCount
+    Integer rewatchCount,
+    String watchlistStatus,
+    java.time.LocalDateTime watchedAt,
+    java.util.UUID rewatchId
 ) {}

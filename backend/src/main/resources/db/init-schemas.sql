@@ -48,3 +48,25 @@ CREATE TABLE IF NOT EXISTS notifications.custom_notifications (
     created_at TIMESTAMP,
     updated_at TIMESTAMP
 );
+
+-- O TMDB usa espaços de IDs separados para filmes e séries. Crie a proteção
+-- nova antes de retirar a anterior, inclusive em bancos já usados pelo Radar.
+CREATE TABLE IF NOT EXISTS media.user_tracked_media (
+    id VARCHAR(255) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    tmdb_id VARCHAR(64) NOT NULL,
+    media_type VARCHAR(16) NOT NULL,
+    title VARCHAR(255),
+    poster_path VARCHAR(512),
+    status VARCHAR(64),
+    updated_at TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_user_tracked_media_type
+    ON media.user_tracked_media(user_id, media_type, tmdb_id);
+ALTER TABLE media.user_tracked_media DROP CONSTRAINT IF EXISTS uq_user_tracked_media;
+
+-- Recibo do aviso. Não armazena dados da conta nem o conteúdo da mensagem.
+CREATE TABLE IF NOT EXISTS media.lms_received_events (
+    event_id UUID PRIMARY KEY,
+    received_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

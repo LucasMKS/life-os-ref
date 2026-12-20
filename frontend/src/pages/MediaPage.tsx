@@ -42,7 +42,7 @@ export default function MediaPage() {
       if (added > 0) details.push(`+${added} eps`);
       if (removed > 0) details.push(`-${removed} eps`);
       if (ghosts > 0) details.push(`${ghosts} removida(s)`);
-      if (rewatches > 0) details.push(`${rewatches} rewatch(es)`);
+      if (rewatches > 0) details.push(`${rewatches} contadores de revisão`);
 
       toast.success(
         changes > 0

@@ -475,6 +475,7 @@ export interface SerieWatchStatusDTO {
   episodes: EpisodeDTO[];
   watchLater?: boolean;
   rewatching?: boolean;
+  canRestoreRewatch?: boolean;
   rewatchCount?: number;
   inProduction?: boolean;
   status?: string;

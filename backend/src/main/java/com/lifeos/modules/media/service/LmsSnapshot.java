@@ -8,15 +8,34 @@ import java.util.*;
 final class LmsSnapshot {
     private LmsSnapshot() {}
 
+    private static final Set<String> FOLLOWED = Set.of("PLAN_TO_WATCH", "PLANNING", "WATCHING", "COMPLETED");
+
+    static boolean validStatus(String status) {
+        return status == null || FOLLOWED.contains(status);
+    }
+
+    static boolean identifier(String value) {
+        return value != null && value.length() <= 64 && value.matches("[1-9][0-9]*");
+    }
+
     static Map<String, String> watchlist(JsonNode rows, String field) {
-        if (!rows.isArray()) throw new IllegalArgumentException("Lista do LMS inválida");
+        if (rows == null || !rows.isArray()) throw new IllegalArgumentException("Lista do LMS inválida");
         Map<String, String> result = new LinkedHashMap<>();
         for (JsonNode row : rows) {
             String id = row.path(field).asText("").trim();
-            if (id.isBlank()) throw new IllegalArgumentException("Identificador ausente no LMS");
-            String status = row.path("status").asText("PLAN_TO_WATCH").toUpperCase(Locale.ROOT);
-            if (!"DROPPED".equals(status)) result.put(id, status);
+            if (!identifier(id)) throw new IllegalArgumentException("Identificador inválido no LMS");
+            JsonNode fieldStatus = row.get("status");
+            String status = fieldStatus == null || fieldStatus.isNull() ? "PLAN_TO_WATCH"
+                    : fieldStatus.asText("").toUpperCase(Locale.ROOT);
+            if (!validStatus(status) && !"DROPPED".equals(status)) {
+                throw new IllegalArgumentException("Status inválido no LMS");
+            }
+            String previous = result.put(id, status);
+            if (previous != null && !previous.equals(status)) {
+                throw new IllegalArgumentException("Status conflitantes no LMS");
+            }
         }
+        result.values().removeIf("DROPPED"::equals);
         return result;
     }
 

@@ -30,4 +30,10 @@ public class SeriePreference {
     @Column(name = "rewatch_count", nullable = false, columnDefinition = "integer default 0")
     @Builder.Default
     private int rewatchCount = 0;
+
+    // A posição na lista do LMS e o adiamento local são independentes desta sessão.
+    private java.util.UUID activeRewatchId;
+
+    @Column(columnDefinition = "text")
+    private String previousEpisodes;
 }

@@ -1,7 +1,7 @@
 package com.lifeos.modules.media.controller;
 
 import com.lifeos.modules.media.dto.LmsWebhookEventDTO;
-import com.lifeos.modules.media.service.ReleaseRadarService;
+import com.lifeos.modules.media.service.LmsWebhookReceiver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,7 +22,7 @@ import java.security.MessageDigest;
 @RequiredArgsConstructor
 public class MediaInternalWebhookController {
 
-    private final ReleaseRadarService radarService;
+    private final LmsWebhookReceiver receiver;
 
     @Value("${app.internal-sync-key:${jwt.secret:}}")
     private String expectedInternalKey;
@@ -30,6 +30,7 @@ public class MediaInternalWebhookController {
     @PostMapping("/webhook")
     public ResponseEntity<Void> handleWebhook(
             @RequestHeader(value = "X-Internal-Key", required = false) String providedKey,
+            @RequestHeader(value = "X-LMS-Event-Id", required = false) java.util.UUID eventId,
             @RequestBody LmsWebhookEventDTO event) {
 
         if (expectedInternalKey == null || expectedInternalKey.isBlank() || providedKey == null || providedKey.isBlank()) {
@@ -46,7 +47,8 @@ public class MediaInternalWebhookController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        radarService.handleLmsWebhook(event);
+        if (eventId == null) return ResponseEntity.badRequest().build();
+        if (!receiver.receive(eventId, event)) return ResponseEntity.unprocessableEntity().build();
         return ResponseEntity.ok().build();
     }
 }

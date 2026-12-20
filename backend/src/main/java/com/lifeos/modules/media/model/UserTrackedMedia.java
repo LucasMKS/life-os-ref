@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
         name = "user_tracked_media",
         schema = "media",
         uniqueConstraints = {
-                @UniqueConstraint(name = "uq_user_tracked_media", columnNames = {"user_id", "tmdb_id"})
+                @UniqueConstraint(name = "uq_user_tracked_media_type", columnNames = {"user_id", "media_type", "tmdb_id"})
         },
         indexes = {
                 @Index(name = "idx_tracked_media_user", columnList = "user_id"),

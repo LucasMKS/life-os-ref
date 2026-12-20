@@ -23,11 +23,15 @@ class LmsSyncTest {
             String path = request.url().getPath();
             requests.add(path);
             boolean list = path.equals("/watchlist/series");
+            if (path.equals("/watchlist/movies") || path.equals("/rate/series/status/batch")) {
+                return Mono.just(ClientResponse.create(HttpStatus.OK).header("Content-Type","application/json")
+                        .body(path.equals("/watchlist/movies") ? "[]" : "{}").build());
+            }
             return Mono.just(ClientResponse.create(list ? HttpStatus.OK : progress)
                     .header("Content-Type", "application/json")
                     .body(list ? response : "{}").build());
         }).build();
-        return new ReleaseRadarService(null, client, client, new ObjectMapper(), null, null, history, prefs, tracked);
+        return new ReleaseRadarService(null, client, client, new ObjectMapper(), null, null, history, prefs, tracked, new TrackedMediaSync(tracked), null);
     }
 
     @Test void invalidSnapshotIsNotARemoval() {
@@ -52,7 +56,7 @@ class LmsSyncTest {
                 [{"serieId":"42","status":"COMPLETED"},{"serieId":"11","status":"WATCHING"}]
                 """, status);
             assertEquals(false, service.syncWithLmsFilmes("7", "Bearer demo").get("synced"));
-            assertEquals(List.of("/watchlist/series", "/watched/episodes/progress"), requests);
+            assertEquals(List.of("/watchlist/series", "/watchlist/movies", "/rate/series/status/batch", "/watched/episodes/progress"), requests);
             verifyNoInteractions(history);
         }
     }

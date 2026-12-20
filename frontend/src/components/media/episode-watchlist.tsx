@@ -374,83 +374,26 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
     },
   });
 
+  // Só a resposta confirmada dos dois serviços define o progresso desta revisão.
+  const refreshRewatch = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["media-episodes-to-watch"] }),
+      queryClient.invalidateQueries({ queryKey: ["media-weekly-calendar"] }),
+    ]);
+  };
+
   const startRewatchMutation = useMutation({
-    mutationFn: ({ serieId }: { serieId: string }) =>
-      radarApi.startRewatch(serieId),
-    onMutate: async (variables) => {
-      await queryClient.cancelQueries({ queryKey });
-      const previousShows = queryClient.getQueryData<SerieWatchStatusDTO[]>(queryKey);
-      queryClient.setQueryData<SerieWatchStatusDTO[]>(queryKey, (old) => {
-        if (!Array.isArray(old)) return [];
-        return old.map((show) => {
-          if (show.tmdbId !== variables.serieId) return show;
-          const episodes = Array.isArray(show.episodes) ? show.episodes : [];
-          return {
-            ...show,
-            rewatching: true,
-            rewatchCount: (show.rewatchCount || 0) + 1,
-            unwatchedCount: show.totalAiredEpisodes,
-            episodes: episodes.map((ep) => ({
-              ...ep,
-              watched: false,
-              rating: undefined,
-              watchedAt: undefined,
-            })),
-          };
-        });
-      });
-      return { previousShows };
-    },
-    onError: (_err, _variables, context) => {
-      if (context?.previousShows) {
-        queryClient.setQueryData(queryKey, context.previousShows);
-      }
-      toast.error("Erro ao iniciar rewatch da série.");
-    },
-    onSuccess: () => {
-      toast.success("Rewatch iniciado! Divirta-se assistindo novamente.");
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["media-episodes-to-watch"] });
-      queryClient.invalidateQueries({ queryKey: ["media-weekly-calendar"] });
-    },
+    mutationFn: ({ serieId }: { serieId: string }) => radarApi.startRewatch(serieId),
+    onError: () => toast.error("Não foi possível confirmar o início da revisão. Tente novamente."),
+    onSuccess: () => toast.success("Revisão iniciada. Seu progresso anterior foi guardado."),
+    onSettled: refreshRewatch,
   });
 
   const cancelRewatchMutation = useMutation({
-    mutationFn: ({ serieId }: { serieId: string }) =>
-      radarApi.cancelRewatch(serieId),
-    onMutate: async (variables) => {
-      await queryClient.cancelQueries({ queryKey });
-      const previousShows = queryClient.getQueryData<SerieWatchStatusDTO[]>(queryKey);
-      queryClient.setQueryData<SerieWatchStatusDTO[]>(queryKey, (old) => {
-        if (!Array.isArray(old)) return [];
-        return old.map((show) => {
-          if (show.tmdbId !== variables.serieId) return show;
-          const episodes = Array.isArray(show.episodes) ? show.episodes : [];
-          return {
-            ...show,
-            rewatching: false,
-            rewatchCount: Math.max(0, (show.rewatchCount || 0) - 1),
-            unwatchedCount: 0,
-            episodes: episodes.map((ep) => ({ ...ep, watched: true })),
-          };
-        });
-      });
-      return { previousShows };
-    },
-    onError: (_err, _variables, context) => {
-      if (context?.previousShows) {
-        queryClient.setQueryData(queryKey, context.previousShows);
-      }
-      toast.error("Erro ao cancelar rewatch da série.");
-    },
-    onSuccess: () => {
-      toast.success("Rewatch cancelado.");
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["media-episodes-to-watch"] });
-      queryClient.invalidateQueries({ queryKey: ["media-weekly-calendar"] });
-    },
+    mutationFn: ({ serieId }: { serieId: string }) => radarApi.cancelRewatch(serieId),
+    onError: () => toast.error("Não foi possível confirmar o cancelamento. Tente novamente."),
+    onSuccess: () => toast.success("Revisão cancelada."),
+    onSettled: refreshRewatch,
   });
 
   const resetRewatchMutation = useMutation({
@@ -473,10 +416,10 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
       if (context?.previousShows) {
         queryClient.setQueryData(queryKey, context.previousShows);
       }
-      toast.error("Erro ao resetar contador de rewatch.");
+      toast.error("Não foi possível zerar o contador de revisões.");
     },
     onSuccess: () => {
-      toast.success("Contador de rewatch resetado com sucesso.");
+      toast.success("Contador de revisões zerado.");
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["media-episodes-to-watch"] });
@@ -910,7 +853,7 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
                                       onClick={() => {
                                         if (
                                           window.confirm(
-                                            "Deseja iniciar o rewatch desta série? Isso limpará o histórico local de episódios assistidos para que você possa marcá-los novamente conforme for assistindo.",
+                                            "Rever esta série desde o início? Vamos guardar o progresso atual para restaurá-lo se você cancelar.",
                                           )
                                         ) {
                                           startRewatchMutation.mutate({
@@ -920,7 +863,7 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
                                       }}
                                       disabled={startRewatchMutation.isPending}
                                       className="text-[11px] font-medium flex items-center gap-1 text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
-                                      title="Iniciar novo rewatch"
+                                      title="Iniciar nova revisão"
                                     >
                                       <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                                       <span>Rever</span>
@@ -933,7 +876,7 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
                                           onClick={() => {
                                             if (
                                               window.confirm(
-                                                "Deseja zerar a contagem de rewatch desta série?",
+                                                "Zerar o contador de revisões desta série? O histórico será preservado.",
                                               )
                                             ) {
                                               resetRewatchMutation.mutate({
@@ -943,7 +886,7 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
                                           }}
                                           disabled={resetRewatchMutation.isPending}
                                           className="text-[11px] font-medium flex items-center gap-1 text-zinc-500 hover:text-zinc-200 transition-colors whitespace-nowrap shrink-0"
-                                          title="Zerar contador de rewatch"
+                                          title="Zerar contador de revisões"
                                         >
                                           <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                                           <span>Zerar</span>
@@ -958,7 +901,9 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
                                   onClick={() => {
                                     if (
                                       window.confirm(
-                                        "Deseja cancelar o rewatch? Isso marcará todos os episódios como assistidos novamente.",
+                                        show.canRestoreRewatch
+                                          ? "Cancelar a revisão e restaurar os episódios e as datas anteriores?"
+                                          : "Esta revisão é antiga e não tem uma cópia do progresso anterior. Cancelar mantendo os episódios marcados agora?",
                                       )
                                     ) {
                                       cancelRewatchMutation.mutate({
@@ -968,7 +913,7 @@ export function EpisodeWatchlist({ queue }: { queue: ReturnType<typeof useEpisod
                                   }}
                                   disabled={cancelRewatchMutation.isPending}
                                   className="text-[11px] font-medium flex items-center gap-1 text-red-400 hover:text-red-300 transition-colors whitespace-nowrap shrink-0"
-                                  title="Cancelar rewatch"
+                                  title="Cancelar revisão" aria-label="Cancelar revisão"
                                 >
                                   <X className="w-3.5 h-3.5 shrink-0" />
                                   <span>Cancelar</span>

@@ -24,6 +24,15 @@ class LmsSnapshotTest {
         }
     }
 
+    @Test void rejectsTheWholeListWhenAnItemCannotBeReconciled() {
+        for (var invalid : new String[]{
+                "[{\"serieId\":42},{\"serieId\":false}]",
+                "[{\"serieId\":42,\"status\":\"UNKNOWN\"}]",
+                "[{\"serieId\":42},{\"serieId\":42,\"status\":\"DROPPED\"}]"}) {
+            assertThrows(IllegalArgumentException.class, () -> LmsSnapshot.watchlist(json.readTree(invalid), "serieId"));
+        }
+    }
+
     @Test void onlyRecordedEpisodesCountAndKeepTheirDates() throws Exception {
         var rows = json.readTree("""
             [{"seasonNumber":1,"episodeNumber":2,"watchedAt":"2025-06-01T15:30:00"},

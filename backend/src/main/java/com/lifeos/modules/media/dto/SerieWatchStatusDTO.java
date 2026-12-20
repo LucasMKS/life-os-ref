@@ -20,5 +20,6 @@ public record SerieWatchStatusDTO(
     List<String> networks,
     String nextAirDate,
     Double rating,
-    Map<Integer, Integer> seasonTotalEpisodes
+    Map<Integer, Integer> seasonTotalEpisodes,
+    boolean canRestoreRewatch
 ) {}
