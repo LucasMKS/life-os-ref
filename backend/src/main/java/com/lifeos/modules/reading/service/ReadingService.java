@@ -45,8 +45,8 @@ import java.util.UUID;
  * busca em APIs externas (BrasilAPI por ISBN, Google Books no resto), CRUD da
  * biblioteca, registro de progresso (sessions), notas e avaliação final.
  *
- * Cada update de progresso cria uma ReadingSession nova com o delta de páginas,
- * nunca atualiza uma existente — exceto em updateDailyPages, que consolida o dia.
+ * Avanços criam sessões. Correções descontam das sessões mais recentes.
+ * updateDailyPages consolida as sessões de um dia.
  * Quando o livro chega ao total, publica evento em notification.exchange com a
  * routing key notify.reading e o x-user-id no header, e o listener do
  * notification-service pega e dispara o Telegram. O book.readPages no Book é
@@ -275,61 +275,53 @@ public class ReadingService {
         return repository.findAllByUserIdOrderByStartedAtDesc(userId);
     }
 
-    /**
-     * Atualiza o progresso de leitura. Cria uma session nova com o delta de páginas
-     * (newPagesRead - oldPagesRead). Se o usuário diminuir páginas, não cria nada
-     * — só atualiza o readPages do livro.
-     *
-     * Side effects:
-     * - Status WANT_TO_READ vira READING quando passa de 0.
-     * - Status READING vira READ quando atinge totalPages → dispara notificação
-     *   "parabéns, terminou de ler!" no Telegram.
-     */
+    @Transactional
     public void updateProgress(String userId, String bookId, int newPagesRead, Integer totalPages) {
-        log.info("Atualizando progresso do livro {} para {} páginas para o usuário {}", bookId, newPagesRead, userId);
+        Book book = repository.findForProgress(bookId, userId)
+                .orElseThrow(() -> new NoSuchElementException("Livro não encontrado."));
+        if (totalPages != null && totalPages > 0) book.setTotalPages(totalPages);
+        if (newPagesRead < 0 || (book.getTotalPages() > 0 && newPagesRead > book.getTotalPages())) {
+            throw new IllegalArgumentException("Página fora dos limites do livro.");
+        }
 
-        repository.findById(bookId).ifPresent(book -> {
-            if (userId != null && !userId.equals(book.getUserId())) {
-                log.warn("Usuário {} tentou atualizar livro de outro usuário", userId);
-                return;
+        int delta = newPagesRead - book.getReadPages();
+        if (delta > 0) {
+            sessionRepository.save(ReadingSession.builder()
+                    .userId(userId).book(book).pagesRead(delta)
+                    .sessionDate(LocalDateTime.now()).build());
+        } else if (delta < 0) {
+            // Preserve any progress recorded before sessions existed.
+            int remaining = -delta;
+            for (ReadingSession session : sessionRepository.findByBookIdOrderBySessionDateDesc(bookId)) {
+                if (remaining == 0) break;
+                int pages = session.getPagesRead();
+                if (pages <= 0) continue;
+                if (remaining >= pages) {
+                    sessionRepository.delete(session);
+                    remaining -= pages;
+                } else {
+                    session.setPagesRead(pages - remaining);
+                    break;
+                }
             }
+        }
+        book.setReadPages(newPagesRead);
 
-            if (totalPages != null && totalPages > 0) {
-                book.setTotalPages(totalPages);
-            }
+        if ("WANT_TO_READ".equals(book.getStatus()) && newPagesRead > 0) {
+            book.setStatus("READING");
+            book.setStartedAt(LocalDateTime.now());
+        } else if ("READING".equals(book.getStatus()) && book.getStartedAt() == null) {
+            book.setStartedAt(LocalDateTime.now());
+        }
 
-            int oldPagesRead = book.getReadPages();
-            int pagesReadToday = newPagesRead - oldPagesRead;
+        if (book.getReadPages() >= book.getTotalPages() && book.getTotalPages() > 0) {
+            book.setStatus("READ");
+            book.setFinishedAt(LocalDateTime.now());
+            book.setReadPages(book.getTotalPages());
 
-            if (pagesReadToday > 0) {
-                ReadingSession session = ReadingSession.builder()
-                        .userId(userId)
-                        .book(book)
-                        .pagesRead(pagesReadToday)
-                        .sessionDate(LocalDateTime.now())
-                        .build();
-                sessionRepository.save(session);
-            }
+            publishBookFinishedNotification(book);
+        }
 
-            book.setReadPages(newPagesRead);
-
-            if ("WANT_TO_READ".equals(book.getStatus()) && newPagesRead > 0) {
-                book.setStatus("READING");
-                book.setStartedAt(LocalDateTime.now());
-            } else if ("READING".equals(book.getStatus()) && book.getStartedAt() == null) {
-                book.setStartedAt(LocalDateTime.now());
-            }
-
-            if (book.getReadPages() >= book.getTotalPages() && book.getTotalPages() > 0) {
-                book.setStatus("READ");
-                book.setFinishedAt(LocalDateTime.now());
-                book.setReadPages(book.getTotalPages());
-
-                publishBookFinishedNotification(book);
-            }
-
-            repository.save(book);
-        });
     }
 
     /**
@@ -364,12 +356,8 @@ public class ReadingService {
             throw new IllegalArgumentException("Páginas lidas não podem ser negativas.");
         }
 
-        Book book = repository.findById(bookId)
-                .orElseThrow(() -> new NoSuchElementException("Livro não encontrado: " + bookId));
-
-        if (userId != null && !userId.equals(book.getUserId())) {
-            throw new IllegalArgumentException("Acesso negado.");
-        }
+        Book book = repository.findForProgress(bookId, userId)
+                .orElseThrow(() -> new NoSuchElementException("Livro não encontrado."));
 
         if (book.getTotalPages() > 0 && newDayTotal > book.getTotalPages()) {
             throw new IllegalArgumentException("Páginas lidas no dia não podem exceder o total do livro.");
@@ -397,7 +385,7 @@ public class ReadingService {
         int newReadPages = book.getReadPages() - oldDayTotal + newDayTotal;
         if (newReadPages < 0) newReadPages = 0;
         if (book.getTotalPages() > 0 && newReadPages > book.getTotalPages()) {
-            newReadPages = book.getTotalPages();
+            throw new IllegalArgumentException("O progresso acumulado ultrapassa o total de páginas.");
         }
         book.setReadPages(newReadPages);
 

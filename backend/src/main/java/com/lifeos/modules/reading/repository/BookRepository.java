@@ -14,6 +14,10 @@ import java.util.List;
 public interface BookRepository extends JpaRepository<Book, String> {
     java.util.Optional<Book> findByIdAndUserId(String id, String userId);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from Book b where b.id = :id and b.userId = :userId")
+    java.util.Optional<Book> findForProgress(@Param("id") String id, @Param("userId") String userId);
+
     // Older installations can have a second collection table outside Hibernate's search path.
     @Query(value = "SELECT to_regclass('reading.book_genres') IS NOT NULL " +
             "AND to_regclass('reading.book_genres') IS DISTINCT FROM to_regclass('book_genres')",

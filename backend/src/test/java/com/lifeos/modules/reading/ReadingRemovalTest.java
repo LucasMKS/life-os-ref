@@ -4,6 +4,7 @@ import com.lifeos.modules.reading.model.Book;
 import com.lifeos.modules.reading.model.BookNote;
 import com.lifeos.modules.reading.model.ReadingSession;
 import com.lifeos.modules.reading.repository.BookRepository;
+import com.lifeos.modules.reading.repository.ReadingSessionRepository;
 import com.lifeos.modules.reading.service.ReadingService;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -49,8 +50,8 @@ class ReadingRemovalTest {
     @EnableJpaRepositories(basePackageClasses = BookRepository.class)
     static class Config {
         @Bean
-        ReadingService readingService(BookRepository books) {
-            return new ReadingService(books, null, null, null, null, null, null, null);
+        ReadingService readingService(BookRepository books, ReadingSessionRepository sessions) {
+            return new ReadingService(books, null, null, null, null, sessions, null, null);
         }
     }
 
@@ -68,6 +69,25 @@ class ReadingRemovalTest {
     @Order(2)
     void removesBookWithAnOldGenreLinkInTheReadingSchema() {
         verifyRemoval(true);
+    }
+
+    @Test
+    void correctsProgressWithoutCountingPagesTwice() {
+        String id = books.saveAndFlush(Book.builder().userId("reader").title("Livro")
+                .status("READING").readPages(72).totalPages(500).build()).getId();
+        service.updateProgress("reader", id, 180, 500);
+        service.updateProgress("reader", id, 190, 500);
+        service.updateProgress("reader", id, 120, 500);
+        assertEquals(48, logged(id));
+        service.updateProgress("reader", id, 226, 500);
+        service.updateProgress("reader", id, 226, 500);
+        assertThrows(IllegalArgumentException.class, () -> service.updateProgress("reader", id, 510, 500));
+        assertEquals(154, logged(id));
+        assertEquals(226, books.findById(id).orElseThrow().getReadPages());
+    }
+
+    private int logged(String id) {
+        return jdbc.queryForObject("select sum(pages_read) from reading.reading_sessions where book_id = ?", Integer.class, id);
     }
 
     private void verifyRemoval(boolean legacy) {

@@ -58,3 +58,29 @@ test('detalhes preservam a resenha ao paginar e voltam à estante mesmo por link
   await page.getByRole('button', { name: /Voltar para a estante/i }).click();
   await expect(page).toHaveURL(/\/reading$/);
 });
+
+test('o número de páginas aparece inteiro nos dois extremos do calendário', async ({ page }) => {
+  const data = exampleData();
+  const book = data['/reading/books/1'];
+  book.startedAt = '2001-01-01';
+  book.sessions = [{ sessionDate: '2001-01-01T12:00:00', pagesRead: 48 }];
+  await mockApp(page, data);
+  await page.goto('/reading/1');
+  const grid = page.locator('.os-reading-days');
+  await expect(grid).toBeVisible();
+  await page.getByLabel('Página anterior').click();
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    const columns = await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    for (const i of [0, 1, columns - 2, columns - 1]) {
+      const day = grid.locator(':scope > *').nth(i);
+      await day.hover();
+      const label = day.locator('.os-day-label');
+      await expect(label).toBeVisible();
+      const rect = await label.boundingBox();
+      const bounds = await grid.boundingBox();
+      expect(rect.x).toBeGreaterThanOrEqual(bounds.x - 1);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+    }
+  }
+});

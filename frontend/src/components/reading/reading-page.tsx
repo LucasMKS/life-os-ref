@@ -103,6 +103,7 @@ export function ReadingDashboard() {
 
   const invalidateAllReading = () => {
     queryClient.invalidateQueries({ queryKey: ["reading-library"] });
+    queryClient.invalidateQueries({ queryKey: ["book-details"] });
     queryClient.invalidateQueries({ queryKey: ["reading-pulse"] });
     queryClient.invalidateQueries({ queryKey: ["reading-summary"] });
     queryClient.invalidateQueries({ queryKey: ["reading-recent-notes"] });
@@ -208,7 +209,15 @@ export function ReadingDashboard() {
   };
 
   const saveInlineEdit = (book: Book) => {
-    const val = parseInt(inlineValue, 10) || 0;
+    if (!inlineValue.trim()) {
+      toast.error("Informe o número de páginas.");
+      return;
+    }
+    const val = Number(inlineValue);
+    if (!Number.isInteger(val)) {
+      toast.error("Informe um número inteiro de páginas.");
+      return;
+    }
     if (val < 0) {
       toast.error("O valor não pode ser negativo.");
       return;
@@ -225,6 +234,9 @@ export function ReadingDashboard() {
         );
         return;
       }
+      if (targetPages < current && !confirm(
+        `Voltar para a página ${targetPages}? O ritmo de leitura será corrigido a partir das sessões mais recentes.`
+      )) return;
       updateProgressMutation.mutate({
         id: book.id,
         pagesRead: targetPages,

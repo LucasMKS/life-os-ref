@@ -35,6 +35,19 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+// Keep the label inside the panel even in the first and last columns.
+function placeDayLabel(event: { currentTarget: HTMLElement }) {
+  const cell = event.currentTarget;
+  const tip = cell.querySelector<HTMLElement>(".os-day-label");
+  const grid = cell.parentElement;
+  if (!tip || !grid) return;
+  const bounds = grid.getBoundingClientRect();
+  const box = cell.getBoundingClientRect();
+  const width = tip.offsetWidth;
+  const left = Math.max(bounds.left, Math.min(box.left + (box.width - width) / 2, bounds.right - width));
+  tip.style.left = (left - box.left) + "px";
+}
+
 export default function BookDetailsPage() {
   const { id } = useParams();
   return <BookDetails key={id} bookId={id ?? ""} />;
@@ -1033,7 +1046,9 @@ function BookDetails({ bookId }: { bookId: string }) {
                         setEditingValue(String(day.pages));
                         setConfirmReversion(false);
                       }}
-                      title={`${day.pages} págs • ${day.date} (clique para editar)`}
+                      aria-label={`${day.pages} págs • ${day.date} (clique para editar)`}
+                      onFocus={placeDayLabel}
+                      onPointerEnter={placeDayLabel}
                       style={{ touchAction: "manipulation" }}
                       className="relative group/day aspect-square focus:outline-none focus:ring-1 focus:ring-white/40 rounded"
                     >
@@ -1041,7 +1056,7 @@ function BookDetails({ bookId }: { bookId: string }) {
                         className={`w-full h-full rounded border transition-colors ${day.intensityClass} cursor-pointer`}
                       />
                       <span className="absolute top-0.5 right-0.5 w-1 h-1 rounded-full bg-white/70 pointer-events-none" />
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-raised text-white text-[10px] font-medium rounded-lg opacity-0 group-hover/day:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/[0.12] z-50">
+                      <div className="os-day-label absolute bottom-full mb-2 px-2.5 py-1.5 bg-raised text-white text-[11px] font-medium rounded-lg invisible group-hover/day:visible group-focus/day:visible pointer-events-none whitespace-nowrap border border-white/[0.12] z-50">
                         {day.pages > 0 ? `${day.pages} págs` : "0 págs"} •{" "}
                         {day.date}
                         <div className="text-[9px] text-emerald-400 mt-0.5">
@@ -1050,11 +1065,12 @@ function BookDetails({ bookId }: { bookId: string }) {
                       </div>
                     </button>
                   ) : (
-                    <div key={day.dateKey} className="relative group/day aspect-square">
+                    <div key={day.dateKey} className="relative group/day aspect-square"
+                      tabIndex={0} onFocus={placeDayLabel} onPointerEnter={placeDayLabel}>
                       <div
                         className={`w-full h-full rounded border ${day.intensityClass} cursor-default`}
                       />
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 bg-raised text-white text-[10px] font-medium rounded-lg opacity-0 group-hover/day:opacity-100 pointer-events-none transition-opacity whitespace-nowrap border border-white/[0.12] z-50">
+                      <div className="os-day-label absolute bottom-full mb-2 px-2.5 py-1.5 bg-raised text-white text-[11px] font-medium rounded-lg invisible group-hover/day:visible group-focus/day:visible pointer-events-none whitespace-nowrap border border-white/[0.12] z-50">
                         {day.pages > 0 ? `${day.pages} págs` : "0 págs"} •{" "}
                         {day.date}
                       </div>
