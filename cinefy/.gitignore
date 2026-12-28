@@ -1,0 +1,4 @@
+.env
+state/
+amostras/
+node_modules/

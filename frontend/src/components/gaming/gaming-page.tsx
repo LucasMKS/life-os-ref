@@ -20,6 +20,7 @@ import { NearViewport } from "@/components/ui/near-viewport";
 import { isAxiosError } from "axios";
 
 const SteamTopInsights = lazy(() => import("./steam/steam-top-insights").then(m => ({ default: m.SteamTopInsights })));
+const CinefyMonitor = lazy(() => import("./cinefy-monitor").then(m => ({ default: m.CinefyMonitor })));
 const TwitchWidget = lazy(() => import("./twitch-widget").then(m => ({ default: m.TwitchWidget })));
 const TwitchDvrSection = lazy(() => import("./twitch-dvr-section").then(m => ({ default: m.TwitchDvrSection })));
 const GamingNewsTab = lazy(() => import("./tabs/gaming-news-tab").then(m => ({ default: m.GamingNewsTab })));
@@ -35,7 +36,7 @@ type GamingSectionTab = "all" | "steam" | "twitch" | "news";
 const TABS: { id: GamingSectionTab; label: string; icon: React.ReactNode }[] = [
   { id: "all", label: "Visão geral", icon: <LayoutGrid className="w-3.5 h-3.5" /> },
   { id: "steam", label: "Steam", icon: <BarChart3 className="w-3.5 h-3.5" /> },
-  { id: "twitch", label: "Twitch & DVR", icon: <Tv className="w-3.5 h-3.5" /> },
+  { id: "twitch", label: "Lives & DVR", icon: <Tv className="w-3.5 h-3.5" /> },
   { id: "news", label: "Notícias", icon: <Rss className="w-3.5 h-3.5" /> },
 ];
 
@@ -50,7 +51,7 @@ function getDvrUrl(): string | null {
 }
 
 export function GamingDashboard() {
-  const [activeTab, setActiveTab] = useState<GamingSectionTab>("all");
+  const [activeTab, setActiveTab] = useState<GamingSectionTab>(() => new URLSearchParams(window.location.search).get("tab") === "dvr" ? "twitch" : "all");
   const [isLibraryModalOpen, setIsLibraryModalOpen] = useState(false);
 
   const { data: profile, isPending: checkingSteam, error, refetch } = useQuery({
@@ -137,6 +138,7 @@ export function GamingDashboard() {
         <NearViewport eager={activeTab === "twitch"} height={530}>
           <Suspense fallback={<div className="os-placeholder" />}>
             <section className="flex flex-col gap-4">
+              <CinefyMonitor />
               <TwitchWidget showManagement={true} />
               <TwitchDvrSection />
             </section>

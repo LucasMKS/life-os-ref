@@ -1,0 +1,59 @@
+name: lifeos-cinefy
+x-base: &base
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: 2m, max-file: "2"}
+services:
+  cinefy-control:
+    <<: *base
+    image: lifeos-cinefy-control:1
+    build: {context: ., target: controller}
+    environment:
+      CINEFY_OWNER: ${CINEFY_OWNER:?configure o proprietário}
+    networks: [lifeos]
+    mem_limit: 96m
+    cpus: 0.15
+    volumes:
+      - ./state/control:/control
+      - ./state/reports:/reports:ro
+      - ./state/drive:/drive:ro
+  recorder:
+    <<: *base
+    image: lifeos-cinefy-recorder:1
+    build: {context: ., target: recorder}
+    init: true
+    networks: [capture]
+    cpus: 0.75
+    mem_limit: 768m
+    pids_limit: 160
+    shm_size: 128m
+    environment: {HOME: /tmp}
+    tmpfs: ["/tmp:size=192m,mode=1777"]
+    volumes:
+      - ./state/control:/control:ro
+      - ./state/reports:/reports
+      - ./state/out:/out
+  upload:
+    <<: *base
+    image: rclone/rclone:latest
+    cap_add: [DAC_OVERRIDE]
+    entrypoint: ["/bin/sh","/upload.sh"]
+    networks: [transfer]
+    cpus: 0.20
+    mem_limit: 128m
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    environment: {RCLONE_CONFIG: /config/rclone/rclone.conf}
+    volumes:
+      - ./upload.sh:/upload.sh:ro
+      - ./state/drive:/drive
+      - ./state/reports:/reports:ro
+      - ./state/out:/out
+      - ./state/rclone:/config/rclone
+networks:
+  lifeos: {external: true, name: life-os-ref_lifeos-network}
+  capture: {}
+  transfer: {}
