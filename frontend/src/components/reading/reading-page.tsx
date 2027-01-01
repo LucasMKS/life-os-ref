@@ -3,10 +3,10 @@
 import { useLocalDate } from "@/lib/hooks/use-clock";
 import { CollectionSearch } from "@/components/ui/collection-search";
 import { BatchedItems } from "@/components/ui/batched-items";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useRef, useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowUpDown,
+  ArrowUpDown, Check, ChevronDown,
   BookOpen,
   Bookmark,
   CheckCircle2,
@@ -28,6 +28,7 @@ import { SmartBookCover } from "@/components/reading/smart-book-cover";
 import { ReadingStatsSection } from "@/components/reading/reading-stats-section";
 
 import {
+  PageHeader,
   SurfacePanel,
   FilterPill,
   EmptyState,
@@ -446,7 +447,7 @@ export function ReadingDashboard() {
                   </div>
                 </div>
 
-                <div className="w-full h-2 bg-white/[0.06] rounded-full overflow-hidden">
+                <div className="w-full h-1.5 bg-white/[0.06] rounded-full overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full transition-all duration-500"
                     style={{ width: `${progressPercent}%` }}
@@ -681,10 +682,42 @@ export function ReadingDashboard() {
   };
 
   return (
-    <div className="os-shelf w-full flex flex-col gap-6">
-      {/* Top Bento Strip: Annual Reading Challenge + Quick Actions */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="os-goal lg:col-span-8 rounded-2xl border border-emerald-500/20 p-4 sm:p-5 flex flex-col justify-between gap-3">
+    <>
+      <PageHeader
+        eyebrow="Biblioteca"
+        accent="emerald"
+        icon={<BookOpen className="w-4 h-4" />}
+        title="Minha estante"
+        actions={(
+        <div className="os-shelf-actions flex gap-2">
+          <button
+            type="button"
+            onClick={() => { addBookMutation.reset(); setIsAddModalOpen(true); }}
+            className="whitespace-nowrap py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Adicionar livro
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { updateStatusMutation.reset(); setIsPickerOpen(true); }}
+            disabled={allWantToRead.length === 0}
+            className="whitespace-nowrap py-2.5 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-zinc-100 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <Dices className="w-4 h-4 text-emerald-400" />
+            Sortear livro
+            {allWantToRead.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-md bg-white/[0.08] text-[10px] font-mono text-zinc-300">
+                {allWantToRead.length}
+              </span>
+            )}
+          </button>
+        </div>
+        )}
+      />
+    <div className="os-shelf w-full flex flex-col gap-4">
+        <div className="os-goal os-panel px-4 py-3 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
@@ -697,7 +730,7 @@ export function ReadingDashboard() {
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-bold text-white">
-                    Meta de Leitura {currentYear}
+                    Meta de {currentYear}
                   </h2>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 tabular-nums">
                     {goalPercent}%
@@ -715,6 +748,7 @@ export function ReadingDashboard() {
               <div className="flex items-center gap-1.5">
                 <input
                   type="number"
+                  aria-label="Meta anual de livros"
                   min={1}
                   max={365}
                   value={goalInput}
@@ -764,7 +798,7 @@ export function ReadingDashboard() {
             )}
           </div>
 
-          <div className="w-full h-2 bg-white/[0.06] rounded-full overflow-hidden">
+          <div className="w-full h-1.5 bg-white/[0.06] rounded-full overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-emerald-600 via-emerald-400 to-teal-300 rounded-full transition-all duration-700"
               style={{ width: `${goalPercent}%` }}
@@ -772,33 +806,6 @@ export function ReadingDashboard() {
           </div>
         </div>
 
-        {/* Quick Actions Card */}
-        <div className="os-shelf-actions lg:col-span-4 flex flex-col justify-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => { addBookMutation.reset(); setIsAddModalOpen(true); }}
-            className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Adicionar livro
-          </button>
-
-          <button
-            type="button"
-            onClick={() => { updateStatusMutation.reset(); setIsPickerOpen(true); }}
-            disabled={allWantToRead.length === 0}
-            className="w-full py-2.5 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-zinc-100 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-          >
-            <Dices className="w-4 h-4 text-emerald-400" />
-            Sortear livro
-            {allWantToRead.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-md bg-white/[0.08] text-[10px] font-mono text-zinc-300">
-                {allWantToRead.length}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
 
       {/* Filter & Sort Controls for YOUR Library */}
       <div className="os-shelf-options flex flex-col xl:flex-row xl:items-center justify-between gap-3">
@@ -806,21 +813,7 @@ export function ReadingDashboard() {
           <CollectionSearch className="w-full sm:max-w-xs" label="Filtrar minha estante"
             clearLabel="Limpar filtro" onFilter={setShelfSearch} />
 
-          <div className="inline-flex items-center gap-1.5 bg-surface border border-white/[0.08] rounded-xl px-3 py-1.5 self-start sm:self-auto">
-            <ArrowUpDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-            <select
-              aria-label="Ordenar estante"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="bg-transparent text-xs text-zinc-200 focus:outline-none cursor-pointer"
-            >
-              <option value="recent" className="bg-zinc-950">Mais recentes</option>
-              <option value="rating" className="bg-zinc-950">Maior nota</option>
-              <option value="title" className="bg-zinc-950">Título (A–Z)</option>
-              <option value="shortest" className="bg-zinc-950">Menor tamanho</option>
-              <option value="longest" className="bg-zinc-950">Maior tamanho</option>
-            </select>
-          </div>
+          <ShelfSort value={sortBy} onChange={setSortBy} />
         </div>
 
         <div className="os-sections">
@@ -875,7 +868,7 @@ export function ReadingDashboard() {
                 <ReadingSkeleton />
               </div>
             ) : currentlyReading.length > 0 ? (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className={currentlyReading.length === 1 ? "grid min-w-0" : "grid grid-cols-1 lg:grid-cols-2 gap-4"}>
                 <BatchedItems resetOn={batchKey} items={currentlyReading} label="livros" size={8}>{renderReadingCard}</BatchedItems>
               </div>
             ) : (
@@ -969,7 +962,7 @@ export function ReadingDashboard() {
           icon={<BookOpen className="w-4 h-4 text-emerald-400" />}
         >
           {currentlyReading.length > 0 ? (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className={currentlyReading.length === 1 ? "grid min-w-0" : "grid grid-cols-1 lg:grid-cols-2 gap-4"}>
               <BatchedItems resetOn={batchKey} items={currentlyReading} label="livros" size={8}>{renderReadingCard}</BatchedItems>
             </div>
           ) : (
@@ -1053,5 +1046,57 @@ export function ReadingDashboard() {
         </Suspense>
       )}
     </div>
+    </>
   );
+}
+
+const sortLabels = {
+  recent: "Mais recentes", rating: "Maior nota", title: "Título (A–Z)",
+  shortest: "Menos páginas", longest: "Mais páginas",
+} satisfies Record<SortOption, string>;
+
+function ShelfSort({value, onChange}: {value: SortOption; onChange: (value: SortOption) => void}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    root.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus({preventScroll:true});
+    function outside(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({preventScroll:true});
+  }
+  return <div ref={root} className="os-sort relative shrink-0"
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+    onKeyDown={e => {
+      if (e.key === "Escape" && open) { e.stopPropagation(); close(); }
+      if (!["ArrowDown","ArrowUp","Home","End"].includes(e.key)) return;
+      e.preventDefault();
+      if (!open) return setOpen(true);
+      const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+      const i = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = e.key === "Home" ? 0 : e.key === "End" ? items.length-1 :
+        (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items[next]?.focus();
+    }}>
+    <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open}
+      aria-label={"Ordenar estante por " + sortLabels[value]} onClick={() => setOpen(!open)}
+      className="flex items-center justify-center gap-2 rounded-xl px-3 text-sm">
+      <ArrowUpDown size={16}/><span>{sortLabels[value]}</span><ChevronDown size={15}/>
+    </button>
+    {open && <div role="menu" aria-label="Ordenar estante" className="absolute right-0 top-full mt-2 z-30 rounded-xl shadow-xl p-1.5 w-48">
+      {(Object.keys(sortLabels) as SortOption[]).map(key =>
+        <button key={key} type="button" role="menuitemradio" aria-checked={key === value} tabIndex={-1}
+          className="flex items-center justify-between rounded-lg px-3 w-full text-sm"
+          onClick={() => { onChange(key); close(); }}>
+          {sortLabels[key]}{key === value && <Check size={16}/>}
+        </button>)}
+    </div>}
+  </div>;
 }
