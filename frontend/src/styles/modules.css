@@ -431,3 +431,21 @@
   .os-library-pair:has(.os-finished-grid) > :first-child .os-panel > :last-child { flex: 1; display: flex; min-height: 0; }
   .os-library-pair:has(.os-finished-grid) .os-book-queue-list { contain: size; width: 100%; min-height: 125px; max-height: none; }
 }
+
+.os-recent-notes, .os-recap-books { overflow: auto; scrollbar-width: thin; padding-right: 5px; max-height: 20rem; }
+.os-recent-notes > a { flex-shrink: 0; }
+@container page (min-width: 1024px) {
+  .os-reading-summary > section:last-child { display: flex; flex-direction: column; }
+  .os-reading-summary > section:last-child > div:last-child { flex: 1; contain: size; }
+  .os-recent-notes { height: 100%; max-height: none; }
+}
+.os-recap-body { display: grid; gap: 20px; padding: 16px; border-top: 1px solid var(--os-line); font-size: 14px; }
+.os-recap-summary { background: var(--os-canvas); border-radius: 14px; padding: 16px; display: grid; gap: 20px; align-content: start; }
+.os-recap-summary button { min-height: 44px; padding-inline: 10px; border: 1px solid var(--os-line); border-radius: 10px; cursor: pointer; font-size: 13px; }
+.os-recap-summary button:disabled { visibility: hidden; }
+.os-recap-books { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 8px; }
+.os-recap-books a { background: var(--os-canvas); }
+.os-recap-books a:hover, .os-recap-summary button:hover { background: var(--os-hover); }
+@container page (min-width: 760px) {
+  .os-recap-body { grid-template-columns: minmax(310px, 30%) 1fr; padding: 20px; }
+}

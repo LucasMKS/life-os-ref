@@ -97,7 +97,7 @@ export function ReadingStatsSection() {
   const recentNotes = Array.isArray(rawNotes) ? rawNotes : [];
 
   return (
-    <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+    <div className="os-reading-summary w-full grid grid-cols-1 lg:grid-cols-2 gap-4">
       <SurfacePanel
         title="Totais gerais"
         icon={<BarChart3 className="w-4 h-4" />}
@@ -201,9 +201,10 @@ export function ReadingStatsSection() {
 
       <SurfacePanel
         title="Últimas anotações"
+        action={<span className="text-xs tabular-nums">{recentNotes.length}</span>}
         icon={<StickyNote className="w-4 h-4" />}
       >
-        <div className="flex flex-col gap-2.5">
+        <div className="os-recent-notes flex flex-col gap-2.5" role="region" aria-label="Anotações recentes" tabIndex={0}>
           {loadingNotes ? (
             [1, 2, 3].map((i) => (
               <div

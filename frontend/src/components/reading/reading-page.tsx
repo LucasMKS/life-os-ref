@@ -1120,42 +1120,73 @@ function ReadingRecap({currentYear, books, loading, failed}: {
   ).sort((a,b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? "")) : [], [open, books, year]);
   const target = goal.data?.targetBooks;
   const count = finished.length;
+  const months = Array<number>(12).fill(0);
+  for (const book of finished) months[Number(book.finishedAt?.slice(5,7)) - 1]++;
+  const peak = Math.max(1, ...months);
   return (
-    <section className="os-panel min-w-0">
+    <section className="os-panel os-recap overflow-hidden">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 w-full px-4 min-h-11 text-sm font-semibold cursor-pointer hover:bg-white/5 rounded-2xl">
-        <Trophy size={16} className="text-amber-400" />
+        className="flex items-center gap-2 w-full px-4 py-4 text-sm font-semibold cursor-pointer hover:bg-white/5">
+        <Trophy size={17} className="text-amber-400" />
         Retrospectiva {year}
         <ChevronDown size={16} className={open ? "ml-auto rotate-180" : "ml-auto"} />
       </button>
-      {open && <div className="px-4 pb-4 space-y-3">
-        <div className="flex items-center justify-between text-sm">
-          <button type="button" disabled={year <= 2001} onClick={() => setOffset(offset + 1)}
-            className="min-h-11 cursor-pointer disabled:invisible">← {year - 1}</button>
-          <button type="button" disabled={offset === 1} onClick={() => setOffset(offset - 1)}
-            className="min-h-11 cursor-pointer disabled:invisible">{year + 1} →</button>
-        </div>
-        {failed ? <p role="alert">Não foi possível carregar a estante.</p> : loading ?
-          <p role="status">Carregando leituras…</p> : <>
-          <div aria-live="polite">
-            <h3 className="text-xl font-bold">{count} {count === 1 ? "livro concluído" : "livros concluídos"} em {year}</h3>
-            {goal.isError ? <button type="button" onClick={() => void goal.refetch()}>Falha ao consultar a meta. Tentar novamente</button> :
-              !target ? <p>Consultando meta…</p> : <>
-                <p className="text-sm mt-1">{goal.data?.configured === false ? "Meta padrão" : "Meta"} de {target} {target === 1 ? "livro" : "livros"} · {count === target ? "Meta atingida" :
-                  count > target ? "Meta superada em " + (count-target) : "Meta não atingida"} ({Math.round(count/target*100)}%)</p>
-                {goal.data?.configured === false && <p className="text-xs mt-1 text-zinc-400">Nenhuma meta personalizada salva para este ano.</p>}
-              </>}
+      {open && <div className="os-recap-body">
+        <div className="os-recap-summary">
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" disabled={year <= 2001} onClick={() => setOffset(offset + 1)}>← {year - 1}</button>
+            <strong className="text-lg tabular-nums">{year}</strong>
+            <button type="button" disabled={offset === 1} onClick={() => setOffset(offset - 1)}>{year + 1} →</button>
           </div>
-          {count > 0 && <ol className="max-h-64 overflow-auto">
-            {finished.map(book => <li key={book.id}>
-              <Link to={`/reading/${book.id}`} className="flex items-center gap-3 min-h-11 text-sm hover:underline">
-                <span className="text-xs tabular-nums text-zinc-400">{book.finishedAt?.slice(5,10).split("-").reverse().join("/")}</span>
-                <span className="truncate">{book.title}</span>
+          {failed ? <p role="alert">Não foi possível carregar a estante.</p> : loading ?
+            <p role="status">Carregando leituras…</p> : <>
+            <div aria-live="polite">
+              <h3 aria-label={count + (count === 1 ? " livro concluído em " : " livros concluídos em ") + year}>
+                <strong className="block text-4xl tracking-tight tabular-nums">{count}</strong>
+                {count === 1 ? " livro concluído" : " livros concluídos"} em {year}
+              </h3>
+              {goal.isError ? <button type="button" onClick={() => void goal.refetch()}>Falha ao consultar a meta. Tentar novamente</button> :
+                !target ? <p>Consultando meta…</p> : <>
+                  <div className="mt-4 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-full rounded-full bg-emerald-400" style={{width:Math.min(100,count/target*100)+"%"}} />
+                  </div>
+                  <p className="mt-2 text-sm">{goal.data?.configured === false ? "Meta padrão" : "Meta"} de {target} {target === 1 ? "livro" : "livros"}</p>
+                  <p className={count >= target ? "text-emerald-400 font-semibold" : "text-zinc-400"}>
+                    {count === target ? "Meta atingida" : count > target ? "Meta superada em " + (count-target) : "Meta não atingida"} ({Math.round(count/target*100)}%)
+                  </p>
+                </>}
+            </div>
+            {count > 0 && <figure>
+              <figcaption className="text-xs font-medium">Conclusões por mês</figcaption>
+              <div className="flex gap-1 mt-2">
+                {["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"].map((label,i) =>
+                  <div key={label} className="flex-1 min-w-0 flex flex-col justify-end items-center text-[10px] tabular-nums">
+                    <span>{months[i] || ""}</span>
+                    <div className="w-3/5 rounded-t bg-emerald-400" style={{height:Math.max(2,months[i]/peak*44),opacity:months[i]?1:0.16}} />
+                    <span className="mt-1 text-zinc-400">{label}</span>
+                  </div>)}
+              </div>
+            </figure>}
+          </>}
+        </div>
+        {!failed && !loading && <div className="min-w-0">
+          <h3 className="font-semibold mb-2">Livros finalizados</h3>
+          {count ? <ol className="os-recap-books" aria-label="Livros da retrospectiva" tabIndex={0}>
+            {finished.map(book => <li key={book.id} className="min-w-0">
+              <Link to={`/reading/${book.id}`} className="flex items-center gap-3 p-2 rounded-xl">
+                <div className="w-10 h-14 rounded overflow-hidden shrink-0">
+                  <SmartBookCover url={book.coverUrl} title={book.title} className="w-full h-full object-cover" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate font-medium" title={book.title}>{book.title}</p>
+                  <p className="truncate text-xs text-zinc-400 mt-1">{book.author}</p>
+                </div>
+                <time className="ml-auto text-xs tabular-nums text-zinc-400" dateTime={book.finishedAt}>{book.finishedAt?.slice(5,10).split("-").reverse().join("/")}</time>
               </Link>
             </li>)}
-          </ol>}
-          <p className="text-xs text-zinc-400">Inclui apenas livros da estante com data de conclusão em {year}.</p>
-        </>}
+          </ol> : <p>Nenhum livro concluído em {year}.</p>}
+          <p className="text-xs text-zinc-400 mt-3">Inclui apenas livros da estante com data de conclusão em {year}.</p>
+        </div>}
       </div>}
     </section>
   );

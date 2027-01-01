@@ -54,3 +54,28 @@ test('retrospectiva da estante separa anos e metas', async ({page}) => {
   await expect(page.getByText(/Meta padrão de 1 livro/)).toBeVisible();
   await expect(page.getByText('0 livros concluídos em 2025')).toBeVisible();
 });
+test('retrospectiva aberta com 16 livros e cinco anotações', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2027-02-01T12:00:00Z'));
+  const {exampleData} = await import('./fixtures.mjs');
+  const data = exampleData();
+  data['/reading/library'] = Array.from({length:16}, (_,i)=>({
+    ...data['/reading/library'][0], id:String(i+1), title:'Título longo '.repeat(8),
+    status:'READ', finishedAt:'2026-12-15T12:00:00'
+  }));
+  data['/reading/stats/recent-notes'] = Array.from({length:5}, (_,i)=>({
+    id:i+1, bookId:1, bookTitle:'Livro', note:'Comentário '.repeat(25), createdAt:'2026-12-15T12:00:00'
+  }));
+  await page.setViewportSize({width:1600,height:900});
+  await mockApp(page,data);
+  await page.goto('/reading');
+  await page.getByRole('button',{name:'Retrospectiva 2026'}).click();
+  await expect(page.getByText(/Meta superada em 4/)).toBeVisible();
+  await expect(page.locator('.os-recent-notes a')).toHaveCount(5);
+  const heights = await page.locator('.os-reading-summary > section').evaluateAll(nodes=>nodes.map(n=>n.clientHeight));
+  expect(heights[0]).toBe(heights[1]);
+  expect(await page.locator('.os-recent-notes').evaluate(n=>n.clientHeight>150 && n.clientHeight<n.scrollHeight)).toBe(true);
+  for(const width of [1600, 768, 360, 320]){
+    await page.setViewportSize({width,height:800});
+    expect(await page.locator('.os-recap').evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
+  }
+});
