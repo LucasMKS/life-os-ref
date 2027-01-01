@@ -807,8 +807,6 @@ export function ReadingDashboard() {
         </div>
 
 
-      <ReadingRecap currentYear={currentYear} books={library} loading={loadingLibrary} failed={libraryFailed} />
-
       {/* Filter & Sort Controls for YOUR Library */}
       <div className="os-shelf-options flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="os-shelf-search flex items-center gap-2.5 flex-1 min-w-0">
@@ -1022,6 +1020,8 @@ export function ReadingDashboard() {
       )}
 
       <ReadingStatsSection />
+
+      <ReadingRecap currentYear={currentYear} books={library} loading={loadingLibrary} failed={libraryFailed} />
 
       {/* Modals */}
       {isPickerOpen && (
