@@ -209,7 +209,7 @@ export const readingApi = {
     });
     return response.data;
   },
-  getReadingGoal: async (year?: number): Promise<{ year: number; targetBooks: number }> => {
+  getReadingGoal: async (year?: number): Promise<{ year: number; targetBooks: number; configured: boolean }> => {
     const response = await api.get("/reading/goal", {
       params: year ? { year } : undefined,
     });

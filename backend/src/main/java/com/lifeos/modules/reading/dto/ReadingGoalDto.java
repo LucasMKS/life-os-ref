@@ -2,5 +2,6 @@ package com.lifeos.modules.reading.dto;
 
 public record ReadingGoalDto(
     int year,
-    int targetBooks
+    int targetBooks,
+    boolean configured
 ) {}

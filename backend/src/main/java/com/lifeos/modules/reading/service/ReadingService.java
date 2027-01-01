@@ -682,10 +682,9 @@ public class ReadingService {
     @Transactional(readOnly = true)
     public ReadingGoalDto getReadingGoal(String userId, Integer year) {
         int targetYear = (year != null && year > 2000) ? year : LocalDate.now().getYear();
-        int targetBooks = readingGoalRepository.findByUserIdAndTargetYear(userId, targetYear)
-                .map(ReadingGoal::getTargetBooks)
-                .orElse(12);
-        return new ReadingGoalDto(targetYear, targetBooks);
+        return readingGoalRepository.findByUserIdAndTargetYear(userId, targetYear)
+                .map(goal -> new ReadingGoalDto(targetYear, goal.getTargetBooks(), true))
+                .orElseGet(() -> new ReadingGoalDto(targetYear, 12, false));
     }
 
     @Transactional
@@ -700,7 +699,7 @@ public class ReadingService {
                         .build());
         goal.setTargetBooks(safeTarget);
         readingGoalRepository.save(goal);
-        return new ReadingGoalDto(safeYear, safeTarget);
+        return new ReadingGoalDto(safeYear, safeTarget, true);
     }
 
     public void deleteBookNote(String userId, String noteId) {

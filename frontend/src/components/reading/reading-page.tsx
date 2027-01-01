@@ -88,7 +88,7 @@ export function ReadingDashboard() {
   const [progressInputMode, setProgressInputMode] = useState<"page" | "delta">("page");
   const [inlineValue, setInlineValue] = useState("");
 
-  const { data: rawLibrary = EMPTY_LIBRARY, isLoading: loadingLibrary } = useQuery<Book[]>({
+  const { data: rawLibrary = EMPTY_LIBRARY, isLoading: loadingLibrary, isError: libraryFailed } = useQuery<Book[]>({
     queryKey: ["reading-library"],
     queryFn: readingApi.getLibrary,
     staleTime: 1000 * 60 * 5,
@@ -807,6 +807,8 @@ export function ReadingDashboard() {
         </div>
 
 
+      <ReadingRecap currentYear={currentYear} books={library} loading={loadingLibrary} failed={libraryFailed} />
+
       {/* Filter & Sort Controls for YOUR Library */}
       <div className="os-shelf-options flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="os-shelf-search flex items-center gap-2.5 flex-1 min-w-0">
@@ -1099,4 +1101,62 @@ function ShelfSort({value, onChange}: {value: SortOption; onChange: (value: Sort
         </button>)}
     </div>}
   </div>;
+}
+
+function ReadingRecap({currentYear, books, loading, failed}: {
+  currentYear: number; books: Book[]; loading: boolean; failed: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [offset, setOffset] = useState(1);
+  const year = currentYear - offset;
+  const goal = useQuery({
+    queryKey: ["reading-goal", year],
+    queryFn: () => readingApi.getReadingGoal(year),
+    enabled: open,
+    staleTime: 600000,
+  });
+  const finished = useMemo(() => open ? books.filter(book =>
+    book.status === "READ" && book.finishedAt?.startsWith(year + "-")
+  ).sort((a,b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? "")) : [], [open, books, year]);
+  const target = goal.data?.targetBooks;
+  const count = finished.length;
+  return (
+    <section className="os-panel min-w-0">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex items-center gap-2 w-full px-4 min-h-11 text-sm font-semibold cursor-pointer hover:bg-white/5 rounded-2xl">
+        <Trophy size={16} className="text-amber-400" />
+        Retrospectiva {year}
+        <ChevronDown size={16} className={open ? "ml-auto rotate-180" : "ml-auto"} />
+      </button>
+      {open && <div className="px-4 pb-4 space-y-3">
+        <div className="flex items-center justify-between text-sm">
+          <button type="button" disabled={year <= 2001} onClick={() => setOffset(offset + 1)}
+            className="min-h-11 cursor-pointer disabled:invisible">← {year - 1}</button>
+          <button type="button" disabled={offset === 1} onClick={() => setOffset(offset - 1)}
+            className="min-h-11 cursor-pointer disabled:invisible">{year + 1} →</button>
+        </div>
+        {failed ? <p role="alert">Não foi possível carregar a estante.</p> : loading ?
+          <p role="status">Carregando leituras…</p> : <>
+          <div aria-live="polite">
+            <h3 className="text-xl font-bold">{count} {count === 1 ? "livro concluído" : "livros concluídos"} em {year}</h3>
+            {goal.isError ? <button type="button" onClick={() => void goal.refetch()}>Falha ao consultar a meta. Tentar novamente</button> :
+              !target ? <p>Consultando meta…</p> : <>
+                <p className="text-sm mt-1">{goal.data?.configured === false ? "Meta padrão" : "Meta"} de {target} {target === 1 ? "livro" : "livros"} · {count === target ? "Meta atingida" :
+                  count > target ? "Meta superada em " + (count-target) : "Meta não atingida"} ({Math.round(count/target*100)}%)</p>
+                {goal.data?.configured === false && <p className="text-xs mt-1 text-zinc-400">Nenhuma meta personalizada salva para este ano.</p>}
+              </>}
+          </div>
+          {count > 0 && <ol className="max-h-64 overflow-auto">
+            {finished.map(book => <li key={book.id}>
+              <Link to={`/reading/${book.id}`} className="flex items-center gap-3 min-h-11 text-sm hover:underline">
+                <span className="text-xs tabular-nums text-zinc-400">{book.finishedAt?.slice(5,10).split("-").reverse().join("/")}</span>
+                <span className="truncate">{book.title}</span>
+              </Link>
+            </li>)}
+          </ol>}
+          <p className="text-xs text-zinc-400">Inclui apenas livros da estante com data de conclusão em {year}.</p>
+        </>}
+      </div>}
+    </section>
+  );
 }

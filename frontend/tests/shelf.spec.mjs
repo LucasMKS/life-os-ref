@@ -35,3 +35,22 @@ test('edição da meta na estante não cobre a barra de progresso', async ({page
     expect(overlap).toBe(false);
   }
 });
+test('retrospectiva da estante separa anos e metas', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2027-02-01T12:00:00Z'));
+  const {exampleData} = await import('./fixtures.mjs');
+  const data = exampleData();
+  data['/reading/library'].forEach((book,i) => Object.assign(book,{
+    status:'READ', finishedAt:['2026-12-31T23:59:00','2027-01-01T00:00:00',null][i]
+  }));
+  await mockApp(page,data);
+  await page.route('**/reading/goal?*', route => route.fulfill({json:{
+    configured:!route.request().url().includes('2025'),targetBooks:1
+  }}));
+  await page.goto('/reading');
+  await page.getByRole('button',{name:'Retrospectiva 2026'}).click();
+  await expect(page.getByText('1 livro concluído em 2026')).toBeVisible();
+  await expect(page.getByText(/Meta atingida \(100%\)/)).toBeVisible();
+  await page.getByRole('button',{name:/← 2025/}).click();
+  await expect(page.getByText(/Meta padrão de 1 livro/)).toBeVisible();
+  await expect(page.getByText('0 livros concluídos em 2025')).toBeVisible();
+});
